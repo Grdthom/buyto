@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text as RNText, TextInput, useColorScheme, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
+import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text as RNText, TextInput, useColorScheme, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import type { Profile } from '../lib/types';
@@ -45,8 +45,11 @@ export function T({ children, size = 17, w = 400, color, style, lines, role }: {
   return <RNText numberOfLines={lines} accessibilityRole={role} style={[{ fontFamily: FONT[w], fontSize: size, lineHeight: Math.round(size * (size > 24 ? 1.1 : 1.3)), color: color ?? t.ink }, style]}>{children}</RNText>;
 }
 
-export const Avatar = ({ p, first = true }: { p?: Profile; first?: boolean }) => p ? (
-  <View aria-hidden style={[s.av, { backgroundColor: p.color, marginLeft: first ? 0 : -7 }]}><T size={14} w={600} color="#fff">{[...p.name][0]?.toUpperCase()}</T></View>
+export const Avatar = ({ p, first = true, size = 30 }: { p?: Profile; first?: boolean; size?: number }) => p ? (
+  <View aria-hidden style={[s.av, { width: size, height: size, borderRadius: size / 2, overflow: 'hidden', backgroundColor: p.color, marginLeft: first ? 0 : -7 }]}>
+    {p.photo ? <Image source={{ uri: p.photo }} style={{ width: '100%', height: '100%' }} />
+      : <T size={Math.round(size * 0.46)} w={600} color="#fff">{[...p.name][0]?.toUpperCase()}</T>}
+  </View>
 ) : null;
 
 export function Btn({ label, onPress, kind = 'main', icon, disabled }: { label: string; onPress: () => void; kind?: 'main' | 'plain' | 'danger'; icon?: string; disabled?: boolean }) {

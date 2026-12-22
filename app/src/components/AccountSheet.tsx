@@ -2,13 +2,24 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { oldEnough, readDate, showDate, typeDate } from '../lib/logic';
-import { changePassword, deleteAccount, saveAccount, say, signOut, useStore } from '../lib/store';
-import { Btn, ErrorText, Field, Label, Sheet, T, useTheme } from './ui';
+import { pickPhoto } from '../lib/photo';
+import { changePassword, deleteAccount, saveAccount, say, setPhoto, signOut, useStore } from '../lib/store';
+import { Avatar, Btn, ErrorText, Field, Label, Sheet, T, useTheme } from './ui';
 
 export function AccountSheet({ onClose }: { onClose: () => void }) {
   const st = useStore(), t = useTheme(), a = st.account;
   const [first, setFirst] = useState(a?.first_name ?? ''), [last, setLast] = useState(a?.last_name ?? ''), [birth, setBirth] = useState(a ? showDate(a.birth_date) : '');
   const [password, setPassword] = useState(''), [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false), [sure, setSure] = useState(false);
+  const mine = st.people.find((p) => p.id === st.me);
+  const [photoErr, setPhotoErr] = useState<string | null>(null);
+  async function photo(remove?: boolean) {
+    setBusy(true); setPhotoErr(null);
+    try {
+      const next = remove ? null : await pickPhoto();
+      if (remove || next) setPhotoErr(await setPhoto(next));
+    } catch { setPhotoErr('Cette image n’a pas pu être lue. Essayez-en une autre.'); }
+    setBusy(false);
+  }
   async function run(f: () => Promise<string | null>, done?: string) {
     setBusy(true); setErr(null);
     const e = await f();
@@ -26,7 +37,14 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="Mon compte" onClose={onClose}>
       {a && st.email ? <>
-        <T color={t.dim}>{st.email}</T>
+        <View style={{ alignItems: 'center', gap: 8, marginTop: 8 }}>
+          <Avatar p={mine} size={112} />
+          <Btn disabled={busy} label={mine?.photo ? 'Changer de photo' : 'Ajouter une photo'} onPress={() => photo()} />
+          {!!mine?.photo && <Btn kind="plain" disabled={busy} label="Retirer la photo" onPress={() => photo(true)} />}
+          <T size={14} color={t.dim} style={{ textAlign: 'center' }}>Visible par les personnes avec qui vous partagez une rubrique.</T>
+        </View>
+        <ErrorText>{photoErr}</ErrorText>
+        <T color={t.dim} style={{ marginTop: 12 }}>{st.email}</T>
         <Label>Prénom</Label><Field label="Prénom" value={first} onChangeText={setFirst} maxLength={24} />
         <Label>Nom</Label><Field label="Nom" value={last} onChangeText={setLast} maxLength={60} />
         <Label>Date de naissance</Label><Field label="Date de naissance" value={birth} onChangeText={(v) => setBirth(typeDate(v))} inputMode="numeric" maxLength={10} />

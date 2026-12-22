@@ -4,7 +4,7 @@ import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDime
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AccountSheet } from '../components/AccountSheet';
 import { ListSheet } from '../components/ListSheet';
-import { Avatar, BRAND, Btn, ErrorText, Field, Icon, IconBtn, INK, Sheet, T, useTheme } from '../components/ui';
+import { Avatar, BRAND, Btn, ErrorText, Field, Icon, INK, Sheet, T, useTheme } from '../components/ui';
 import { join, refresh, useStore } from '../lib/store';
 import type { List } from '../lib/types';
 
@@ -53,6 +53,7 @@ export default function Home() {
   const [filter, setFilter] = useState<Filter>('all'), [sheet, setSheet] = useState<'new' | 'join' | 'me' | null>(null), [pull, setPull] = useState(false);
   const inner = Math.min(width, 820) - 36, cols = Math.max(2, Math.floor((inner + 16) / 176)), w = Math.floor((inner - 16 * (cols - 1)) / cols);
   const n = st.items.filter((i) => !i.bought).length;
+  const mine = st.people.find((p) => p.id === st.me);
   const lists = st.lists.filter((l) => filter === 'all' || (filter === 'private') === l.is_private);
   return (
     <>
@@ -64,7 +65,9 @@ export default function Home() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
               <Image source={require('../../assets/logo.png')} accessibilityLabel="buyto" style={{ width: 110, height: 110 }} />
               <T role="header" size={31} w={600} color={INK} style={{ flex: 1 }}>{n ? `${n} article${n > 1 ? 's' : ''} à acheter` : 'Rien à acheter'}</T>
-              <IconBtn name="user" label="Mon compte" color={INK} onPress={() => setSheet('me')} />
+              <Pressable accessibilityRole="button" accessibilityLabel="Mon compte" onPress={() => setSheet('me')} hitSlop={6} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+                {mine?.photo ? <Avatar p={mine} size={46} /> : <Icon name="user" color={INK} />}
+              </Pressable>
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 16 }}>
               {([['all', 'Toutes'], ['shared', 'Partagées'], ['private', 'Privées']] as const).map(([k, v]) => (

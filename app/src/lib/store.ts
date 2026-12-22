@@ -55,12 +55,25 @@ export async function refresh() {
     supabase.from('lists').select('id,owner_id,name,icon,color,is_private,created_at').order('created_at'),
     supabase.from('list_members').select('list_id,user_id').order('created_at'),
     supabase.from('items').select('*').or(`bought.eq.false,bought_at.gt.${since}`).order('created_at', { ascending: false }),
-    supabase.from('profiles').select('id,name,color'),
+    supabase.from('profiles').select('id,name,color,photo_at'),
     supabase.from('accounts').select('first_name,last_name,birth_date'),
   ]);
   if (mine !== seq) return; // Une réponse plus récente existe.
   if (l.error || m.error || i.error || p.error || a.error) return set({ offline: true });
-  server = { lists: l.data, members: m.data, items: i.data, people: p.data, account: a.data[0] ?? null };
+  // Les photos déjà reçues sont gardées : on ne télécharge que les nouvelles.
+  const known = new Map(server.people.map((x) => [x.id, x]));
+  const changed = p.data.filter((x) => x.photo_at && known.get(x.id)?.photo_at !== x.photo_at).map((x) => x.id);
+  const f = changed.length ? await supabase.from('profiles').select('id,photo').in('id', changed) : { data: [], error: null };
+  if (mine !== seq) return;
+  const fresh = new Map((f.data ?? []).map((x) => [x.id, x.photo as string | null]));
+  const people: Profile[] = p.data.map((x) => {
+    const old = known.get(x.id);
+    if (!x.photo_at) return { ...x, photo: null };
+    if (fresh.has(x.id)) return { ...x, photo: fresh.get(x.id) };
+    // Téléchargement raté : on garde l'ancienne photo et on réessaiera.
+    return { ...x, photo: old?.photo ?? null, photo_at: old?.photo_at ?? null };
+  });
+  server = { lists: l.data, members: m.data, items: i.data, people, account: a.data[0] ?? null };
   set({ offline: false, hasProfile: p.data.some((x) => x.id === state.me) });
   persist();
 }
@@ -176,6 +189,12 @@ export async function signIn(email: string, password: string): Promise<string | 
   enter(data.user.id, data.user.email ?? email);
   connect(); await refresh(); set();
   return state.offline ? NET : null;
+}
+
+export async function setPhoto(photo: string | null): Promise<string | null> {
+  const { error } = await supabase.from('profiles').update({ photo }).eq('id', state.me!);
+  if (error) return NET;
+  await refresh(); return null;
 }
 
 export async function changePassword(password: string): Promise<string | null> {

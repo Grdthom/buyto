@@ -4,7 +4,7 @@ Listes d'achats partagées ou privées, pour iPhone et Android.
 
 - `app/` : application (Expo, React Native). Copier `.env.example` en `.env`, puis `npm install` et `npx expo start`.
 - `supabase/migrations/` : base de données et règles d'accès.
-- `supabase/tests/` : contrôles de confidentialité. Sur un Postgres vide : `stub.sql`, les migrations, puis `rls.sql` et `accounts.sql`.
+- `supabase/tests/` : contrôles de confidentialité. Sur un Postgres vide : `stub.sql`, les migrations, puis `rls.sql`, `accounts.sql` et `photos.sql`.
 - `prototype/` : première maquette, sans partage réel.
 - `design/` : logo d'origine.
 

@@ -31,6 +31,14 @@
           "imageWidth": 180,
           "backgroundColor": "#48c203"
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "BuyTo a besoin de vos photos pour que vous puissiez choisir votre photo de profil.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
       ]
     ],
     "experiments": {
