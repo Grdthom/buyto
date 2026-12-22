@@ -1,12 +1,12 @@
 import { Fredoka_400Regular, Fredoka_500Medium, Fredoka_600SemiBold, useFonts } from '@expo-google-fonts/fredoka';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND, INK, T, useTheme } from '../components/ui';
-import { Welcome } from '../components/Welcome';
+import { Complete, Welcome } from '../components/Welcome';
 import { dismiss, start, useStore } from '../lib/store';
 import { configured } from '../lib/supabase';
 
@@ -27,16 +27,17 @@ function Notice() {
 
 export default function Layout() {
   const [fonts, fontError] = useFonts({ Fredoka_400Regular, Fredoka_500Medium, Fredoka_600SemiBold });
-  const { ready, hasProfile } = useStore(), t = useTheme();
+  const { ready, hasProfile, me, account, email } = useStore(), t = useTheme();
+  const [later, setLater] = useState(false), pathname = usePathname();
   const loaded = ready && (fonts || !!fontError);
   useEffect(() => { void start(); }, []);
   useEffect(() => { if (loaded) void SplashScreen.hideAsync(); }, [loaded]);
   if (!loaded) return null;
   return (
     <SafeAreaProvider>
-      <StatusBar style={hasProfile ? 'auto' : 'dark'} />
+      <StatusBar style={hasProfile && (account || later) ? 'auto' : 'dark'} />
       {!configured ? <View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: t.bg }}><T>L’application n’est pas encore reliée à son serveur (fichier .env manquant).</T></View>
-        : hasProfile ? <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }} /> : <Welcome />}
+        : pathname === '/confidentialite' || (hasProfile && (account || later)) ? <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }} /> : me && (hasProfile || email) ? <Complete onLater={hasProfile ? () => setLater(true) : undefined} /> : <Welcome />}
       <Notice />
     </SafeAreaProvider>
   );

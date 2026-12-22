@@ -4,22 +4,22 @@ import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { KEEP } from './logic';
 import { configured, supabase } from './supabase';
-import type { Item, ItemEdit, List, Member, Op, Profile } from './types';
+import type { Account, Item, ItemEdit, List, Member, Op, Profile } from './types';
 
-type Server = { lists: List[]; members: Member[]; items: Item[]; people: Profile[] };
+type Server = { lists: List[]; members: Member[]; items: Item[]; people: Profile[]; account: Account | null };
 type State = Server & {
-  ready: boolean; me: string | null; hasProfile: boolean; offline: boolean; pending: number;
+  ready: boolean; me: string | null; email: string | null; hasProfile: boolean; offline: boolean; pending: number;
   notice: { text: string; undo?: () => void } | null;
 };
 type ListInput = Pick<List, 'name' | 'icon' | 'color' | 'is_private'>;
 
-const EMPTY: Server = { lists: [], members: [], items: [], people: [] };
+const EMPTY: Server = { lists: [], members: [], items: [], people: [], account: null };
 const CACHE = 'buyto-cache-v1';
 const NET = 'Pas de connexion. Réessayez dans un instant.';
 
 let server: Server = EMPTY;
 let ops: Op[] = []; // Modifications d'articles pas encore reçues par le serveur.
-let state: State = { ...EMPTY, ready: false, me: null, hasProfile: false, offline: false, pending: 0, notice: null };
+let state: State = { ...EMPTY, ready: false, me: null, email: null, hasProfile: false, offline: false, pending: 0, notice: null };
 const listeners = new Set<() => void>();
 let seq = 0;
 let flushing = false;
@@ -51,15 +51,16 @@ export async function refresh() {
   if (!state.me) return;
   const mine = ++seq;
   const since = new Date(Date.now() - KEEP).toISOString();
-  const [l, m, i, p] = await Promise.all([
+  const [l, m, i, p, a] = await Promise.all([
     supabase.from('lists').select('id,owner_id,name,icon,color,is_private,created_at').order('created_at'),
     supabase.from('list_members').select('list_id,user_id').order('created_at'),
     supabase.from('items').select('*').or(`bought.eq.false,bought_at.gt.${since}`).order('created_at', { ascending: false }),
     supabase.from('profiles').select('id,name,color'),
+    supabase.from('accounts').select('first_name,last_name,birth_date'),
   ]);
   if (mine !== seq) return; // Une réponse plus récente existe.
-  if (l.error || m.error || i.error || p.error) return set({ offline: true });
-  server = { lists: l.data, members: m.data, items: i.data, people: p.data };
+  if (l.error || m.error || i.error || p.error || a.error) return set({ offline: true });
+  server = { lists: l.data, members: m.data, items: i.data, people: p.data, account: a.data[0] ?? null };
   set({ offline: false, hasProfile: p.data.some((x) => x.id === state.me) });
   persist();
 }
@@ -116,9 +117,9 @@ export async function start() {
   if (me) {
     try {
       const c = JSON.parse((await AsyncStorage.getItem(CACHE)) ?? 'null');
-      if (c?.me === me) { server = c.server; ops = c.ops; }
+      if (c?.me === me) { server = { ...EMPTY, ...c.server }; ops = c.ops; }
     } catch { /* cache illisible : on repart du serveur */ }
-    state = { ...state, me };
+    state = { ...state, me, email: data.session?.user.email || null };
     set({ hasProfile: server.people.some((p) => p.id === me) });
     if (!state.hasProfile) await refresh();
     connect(); void sync();
@@ -131,16 +132,73 @@ export async function start() {
   setInterval(() => { if (AppState.currentState !== 'background' && (!live || ops.length || state.offline)) void sync(); }, 10_000);
 }
 
-export async function signUp(name: string, color: string): Promise<string | null> {
+export type AccountInput = { first: string; last: string; birth: string; email: string; password: string };
+
+const authError = (e: { code?: string; status?: number }) =>
+  e.code === 'email_exists' || e.code === 'user_already_exists' ? 'Un compte existe déjà avec cette adresse. Connectez-vous.'
+    : e.code === 'weak_password' ? 'Choisissez un mot de passe plus long ou moins courant.'
+    : e.code === 'same_password' ? 'C’est déjà votre mot de passe actuel.'
+    : e.code === 'email_address_invalid' || e.code === 'validation_failed' ? 'Cette adresse e-mail n’est pas valable.'
+    : e.code === 'invalid_credentials' ? 'E-mail ou mot de passe incorrect.'
+    : e.status === 429 ? 'Trop d’essais. Réessayez dans quelques minutes.'
+    : e.status ? 'Le service est indisponible pour le moment.' : NET;
+
+function enter(me: string, email: string | null) {
+  if (me !== state.me) { server = EMPTY; ops = []; seq++; }
+  state = { ...state, me, email };
+}
+
+/** Crée le compte, ou complète celui d'une personne inscrite avec un simple prénom : ses listes sont gardées. */
+export async function saveAccount(v: AccountInput, color?: string): Promise<string | null> {
   if (!state.me) {
-    const { data, error } = await supabase.auth.signInAnonymously();
-    if (error || !data.user) return error?.status ? 'Inscription impossible pour le moment.' : NET;
-    state = { ...state, me: data.user.id };
+    const { data, error } = await supabase.auth.signUp({ email: v.email, password: v.password });
+    if (error) return authError(error);
+    if (!data.session || !data.user) return 'Le compte n’a pas pu être ouvert. Réessayez plus tard.';
+    enter(data.user.id, data.user.email ?? v.email);
+  } else if (!state.email) {
+    const { data, error } = await supabase.auth.updateUser({ email: v.email, password: v.password });
+    if (error) return authError(error);
+    if (!data.user.email) return 'L’adresse n’a pas pu être enregistrée. Réessayez plus tard.';
+    state = { ...state, email: data.user.email };
   }
-  const { error } = await supabase.from('profiles').insert({ name, color });
-  if (error && error.code !== '23505') return NET;
+  const { error } = await supabase.rpc('save_account', { first_name: v.first, last_name: v.last, birth_date: v.birth, color: color ?? '#23791a' });
+  if (error) {
+    set();
+    return error.message === 'too_young' ? 'Il faut avoir au moins 13 ans pour créer un compte.' : error.message === 'birth_invalid' ? 'Cette date de naissance n’est pas valable.' : NET;
+  }
   connect(); await refresh();
-  return state.hasProfile ? null : NET;
+  return state.account ? null : NET;
+}
+
+export async function signIn(email: string, password: string): Promise<string | null> {
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) return authError(error);
+  enter(data.user.id, data.user.email ?? email);
+  connect(); await refresh(); set();
+  return state.offline ? NET : null;
+}
+
+export async function changePassword(password: string): Promise<string | null> {
+  const { error } = await supabase.auth.updateUser({ password });
+  return error ? authError(error) : null;
+}
+
+async function leave() {
+  await supabase.auth.signOut({ scope: 'local' });
+  await supabase.removeAllChannels();
+  connected = false; live = false; server = EMPTY; ops = []; seq++;
+  await AsyncStorage.removeItem(CACHE).catch(() => {});
+  set({ me: null, email: null, hasProfile: false, offline: false, notice: null });
+}
+export async function signOut(): Promise<string | null> {
+  await flush();
+  if (ops.length) return 'Des modifications ne sont pas encore envoyées. Reconnectez-vous au réseau avant de vous déconnecter.';
+  await leave(); return null;
+}
+export async function deleteAccount(): Promise<string | null> {
+  const { error } = await supabase.rpc('delete_account');
+  if (error) return NET;
+  await leave(); return null;
 }
 
 export const addItem = (v: ItemEdit) => push({ item: randomUUID(), kind: 'add', v });

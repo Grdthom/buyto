@@ -35,3 +35,22 @@ export const toBuy = (items: Item[]) =>
 
 export const recent = (items: Item[], now = Date.now()) =>
   items.filter((i) => i.bought && now - time(i.bought_at) < KEEP).sort((a, b) => time(b.bought_at) - time(a.bought_at));
+
+/** « 02031985 » → « 02/03/1985 » pendant la saisie. */
+export const typeDate = (s: string) => {
+  const d = s.replace(/\D/g, '').slice(0, 8);
+  return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join('/');
+};
+/** « 02/03/1985 » → « 1985-03-02 », ou null si la date n'existe pas. */
+export function readDate(s: string) {
+  const m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!m) return null;
+  const iso = `${m[3]}-${m[2]}-${m[1]}`, d = new Date(`${iso}T00:00:00Z`);
+  return +m[3] >= 1900 && !isNaN(+d) && d.toISOString().slice(0, 10) === iso && +d <= Date.now() ? iso : null;
+}
+export const showDate = (iso: string) => iso.split('-').reverse().join('/');
+/** Âge minimum : 13 ans (vérifié aussi par le serveur). */
+export function oldEnough(iso: string, now = new Date()) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y + 13, m - 1, d) <= now;
+}

@@ -1,4 +1,5 @@
 export type Profile = { id: string; name: string; color: string };
+export type Account = { first_name: string; last_name: string; birth_date: string };
 export type List = { id: string; owner_id: string; name: string; icon: string; color: string; is_private: boolean; created_at: string };
 export type Member = { list_id: string; user_id: string };
 export type Item = {
