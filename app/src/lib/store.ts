@@ -1,0 +1,198 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { randomUUID } from 'expo-crypto';
+import { useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
+import { KEEP } from './logic';
+import { configured, supabase } from './supabase';
+import type { Item, ItemEdit, List, Member, Op, Profile } from './types';
+
+type Server = { lists: List[]; members: Member[]; items: Item[]; people: Profile[] };
+type State = Server & {
+  ready: boolean; me: string | null; hasProfile: boolean; offline: boolean; pending: number;
+  notice: { text: string; undo?: () => void } | null;
+};
+type ListInput = Pick<List, 'name' | 'icon' | 'color' | 'is_private'>;
+
+const EMPTY: Server = { lists: [], members: [], items: [], people: [] };
+const CACHE = 'buyto-cache-v1';
+const NET = 'Pas de connexion. Réessayez dans un instant.';
+
+let server: Server = EMPTY;
+let ops: Op[] = []; // Modifications d'articles pas encore reçues par le serveur.
+let state: State = { ...EMPTY, ready: false, me: null, hasProfile: false, offline: false, pending: 0, notice: null };
+const listeners = new Set<() => void>();
+let seq = 0;
+let flushing = false;
+let live = false;
+
+function applyOp(items: Item[], op: Op, me: string | null): Item[] {
+  if (op.kind === 'del') return items.filter((i) => i.id !== op.item);
+  const buy = (old: boolean): Partial<Item> =>
+    op.v.bought === undefined || op.v.bought === old ? {} : op.v.bought ? { bought_at: op.at, bought_by: me } : { bought_at: null, bought_by: null };
+  if (op.kind === 'edit') return items.map((i) => (i.id === op.item ? { ...i, ...op.v, ...buy(i.bought) } : i));
+  if (items.some((i) => i.id === op.item)) return items;
+  return [{
+    id: op.item, list_id: '', title: '', qty: '1', note: '', priority: false, added_by: me, taken_by: null,
+    bought: false, bought_at: null, bought_by: null, created_at: op.at, ...op.v, ...buy(false),
+  }, ...items];
+}
+
+function set(patch: Partial<State> = {}) {
+  state = { ...state, ...server, items: ops.reduce((a, o) => applyOp(a, o, state.me), server.items), pending: ops.length, ...patch };
+  listeners.forEach((f) => f());
+}
+const persist = () => {
+  if (state.me) AsyncStorage.setItem(CACHE, JSON.stringify({ me: state.me, server, ops })).catch(() => {});
+};
+/** Erreur passagère (réseau, serveur, session à renouveler) : on garde et on réessaie. */
+const transient = (status: number) => !status || status >= 500 || status === 401 || status === 408 || status === 429;
+
+export async function refresh() {
+  if (!state.me) return;
+  const mine = ++seq;
+  const since = new Date(Date.now() - KEEP).toISOString();
+  const [l, m, i, p] = await Promise.all([
+    supabase.from('lists').select('id,owner_id,name,icon,color,is_private,created_at').order('created_at'),
+    supabase.from('list_members').select('list_id,user_id').order('created_at'),
+    supabase.from('items').select('*').or(`bought.eq.false,bought_at.gt.${since}`).order('created_at', { ascending: false }),
+    supabase.from('profiles').select('id,name,color'),
+  ]);
+  if (mine !== seq) return; // Une réponse plus récente existe.
+  if (l.error || m.error || i.error || p.error) return set({ offline: true });
+  server = { lists: l.data, members: m.data, items: i.data, people: p.data };
+  set({ offline: false, hasProfile: p.data.some((x) => x.id === state.me) });
+  persist();
+}
+
+async function flush() {
+  if (flushing || !state.me) return;
+  flushing = true;
+  let sent = false;
+  try {
+    while (ops.length) {
+      const op = ops[0];
+      const t = supabase.from('items');
+      const r = op.kind === 'add' ? await t.upsert({ id: op.item, ...op.v }, { onConflict: 'id', ignoreDuplicates: true })
+        : op.kind === 'edit' ? await t.update(op.v).eq('id', op.item)
+        : await t.delete().eq('id', op.item);
+      if (r.error && transient(r.status)) { set({ offline: true }); break; }
+      ops = ops.slice(1);
+      seq++; // Toute lecture déjà partie est périmée.
+      sent = true;
+      if (r.error) set({ notice: { text: 'Une modification a été refusée : vous n’avez plus accès à cette rubrique.' } });
+      else { server = { ...server, items: applyOp(server.items, op, state.me) }; set({ offline: false }); }
+      persist();
+    }
+  } finally { flushing = false; }
+  if (sent) await refresh();
+}
+
+function push(op: Omit<Op, 'at'>) {
+  ops = [...ops, { ...op, at: new Date().toISOString() }];
+  set(); persist(); void flush();
+}
+
+const sync = async () => { await flush(); if (!ops.length) await refresh(); };
+
+let timer: ReturnType<typeof setTimeout> | undefined;
+const soon = () => { clearTimeout(timer); timer = setTimeout(() => void refresh(), 250); };
+
+let connected = false;
+function connect() {
+  if (connected) return; // Le client se reconnecte seul.
+  connected = true;
+  const c = supabase.channel('buyto');
+  for (const table of ['lists', 'list_members', 'items']) c.on('postgres_changes', { event: '*', schema: 'public', table }, soon);
+  c.subscribe((s) => { live = s === 'SUBSCRIBED'; if (live) soon(); });
+}
+
+let started = false;
+export async function start() {
+  if (started) return;
+  started = true;
+  if (!configured) return set({ ready: true });
+  const { data } = await supabase.auth.getSession();
+  const me = data.session?.user.id ?? null;
+  if (me) {
+    try {
+      const c = JSON.parse((await AsyncStorage.getItem(CACHE)) ?? 'null');
+      if (c?.me === me) { server = c.server; ops = c.ops; }
+    } catch { /* cache illisible : on repart du serveur */ }
+    state = { ...state, me };
+    set({ hasProfile: server.people.some((p) => p.id === me) });
+    if (!state.hasProfile) await refresh();
+    connect(); void sync();
+  }
+  set({ ready: true });
+  AppState.addEventListener('change', (s) => {
+    if (s === 'active') { supabase.auth.startAutoRefresh(); void sync(); } else supabase.auth.stopAutoRefresh();
+  });
+  // Filet de sécurité si le direct est coupé, et renvoi des modifications en attente.
+  setInterval(() => { if (AppState.currentState !== 'background' && (!live || ops.length || state.offline)) void sync(); }, 10_000);
+}
+
+export async function signUp(name: string, color: string): Promise<string | null> {
+  if (!state.me) {
+    const { data, error } = await supabase.auth.signInAnonymously();
+    if (error || !data.user) return error?.status ? 'Inscription impossible pour le moment.' : NET;
+    state = { ...state, me: data.user.id };
+  }
+  const { error } = await supabase.from('profiles').insert({ name, color });
+  if (error && error.code !== '23505') return NET;
+  connect(); await refresh();
+  return state.hasProfile ? null : NET;
+}
+
+export const addItem = (v: ItemEdit) => push({ item: randomUUID(), kind: 'add', v });
+export const editItem = (item: string, v: ItemEdit) => push({ item, kind: 'edit', v });
+export const deleteItem = (i: Item) => {
+  push({ item: i.id, kind: 'del', v: {} });
+  say(`${i.title} supprimé`, () => addItem({ list_id: i.list_id, title: i.title, qty: i.qty, note: i.note, priority: i.priority, taken_by: i.taken_by, bought: i.bought }));
+};
+
+/** Crée ou modifie une rubrique (nécessite une connexion). */
+export async function saveList(v: ListInput, members: string[], id?: string): Promise<{ id: string } | { error: string }> {
+  const lid = id ?? randomUUID();
+  const r = id ? await supabase.from('lists').update(v).eq('id', id) : await supabase.from('lists').insert({ id: lid, ...v });
+  if (r.error) return { error: NET };
+  let failed = false;
+  if (!v.is_private) {
+    const now = server.members.filter((m) => m.list_id === lid && m.user_id !== state.me).map((m) => m.user_id);
+    const add = members.filter((u) => !now.includes(u)), drop = now.filter((u) => !members.includes(u));
+    if (add.length) failed = !!(await supabase.from('list_members').insert(add.map((user_id) => ({ list_id: lid, user_id })))).error;
+    if (drop.length) failed = !!(await supabase.from('list_members').delete().eq('list_id', lid).in('user_id', drop)).error || failed;
+  }
+  await refresh();
+  if (failed) say('Rubrique enregistrée, mais les personnes n’ont pas pu être mises à jour.');
+  return { id: lid };
+}
+export async function deleteList(id: string) {
+  const { error } = await supabase.from('lists').delete().eq('id', id);
+  if (error) return NET;
+  await refresh(); return null;
+}
+export async function leaveList(id: string) {
+  const { error } = await supabase.from('list_members').delete().eq('list_id', id).eq('user_id', state.me!);
+  if (error) return NET;
+  await refresh(); return null;
+}
+export async function invite(list_id: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc('create_invite', { list_id });
+  return error ? null : `${data.slice(0, 4)}-${data.slice(4)}`;
+}
+export async function join(code: string): Promise<{ id: string } | { error: string }> {
+  const { data, error } = await supabase.rpc('join_list', { code });
+  if (error) return { error: error.message === 'invite_invalid' ? 'Ce code n’est pas valable ou a expiré.' : NET };
+  await refresh(); return { id: data };
+}
+
+let hide: ReturnType<typeof setTimeout> | undefined;
+export function say(text: string, undo?: () => void) {
+  clearTimeout(hide);
+  set({ notice: { text, undo } });
+  hide = setTimeout(() => set({ notice: null }), 6000);
+}
+export const dismiss = () => set({ notice: null });
+
+const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
+export const useStore = () => useSyncExternalStore(subscribe, () => state, () => state);

@@ -1,0 +1,30 @@
+{
+  "name": "BuyTo",
+  "short_name": "BuyTo",
+  "description": "Listes d'achats en famille ou entre amis",
+  "lang": "fr",
+  "id": "/buyto/",
+  "start_url": "/buyto/",
+  "scope": "/buyto/",
+  "display": "standalone",
+  "background_color": "#48c203",
+  "theme_color": "#48c203",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
