@@ -28,6 +28,7 @@ const P: Record<string, string> = {
   lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4', plus: 'M12 5v14M5 12h14', ok: 'M4 12l6 6L20 6', back: 'M15 5l-7 7 7 7',
   edit: 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4', flag: 'M5 21V4M5 4h13l-3 5 3 5H5', user: 'M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM3.5 21c.5-4.5 4-6.5 8.5-6.5s8 2 8.5 6.5',
   close: 'M6 6l12 12M18 6L6 18',
+  image: 'M3 8h4l2-3h6l2 3h4v12H3zM12 17a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
 };
 export function Icon({ name, color, size = 24, width = 2, fill = 'none' }: { name: string; color: string; size?: number; width?: number; fill?: string }) {
   return <Svg width={size} height={size} viewBox="0 0 24 24"><Path d={P[name] ?? P.panier} stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" fill={fill} /></Svg>;

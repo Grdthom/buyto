@@ -4,7 +4,7 @@ import { deleteList, leaveList, saveList, say, useStore } from '../lib/store';
 import { cutPhoto, pickPhoto, type Picture, type Square } from '../lib/photo';
 import type { List } from '../lib/types';
 import { Cropper } from './Cropper';
-import { Avatar, Btn, Choice, COLORS, ErrorText, Field, Icon, KINDS, Label, s, Sheet, T, useTheme } from './ui';
+import { Avatar, Btn, Choice, COLORS, ErrorText, Field, Icon, KINDS, Label, s, Sheet, T, useTheme, INK } from './ui';
 
 export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () => void; onDone: (id: string | null) => void }) {
   const st = useStore(), t = useTheme();
@@ -67,12 +67,17 @@ export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () 
       <Label>Type d’achats</Label>
       <View style={s.wrap}>{Object.entries(KINDS).map(([k, v]) => <Choice key={k} on={icon === k} onPress={() => setIcon(k)}><Icon name={k} color={t.ink} size={20} /><T>{v.label}</T></Choice>)}</View>
       <Label>Image (facultatif)</Label>
-      <T size={15} color={t.dim}>Un logo de magasin ou la photo de votre choix, à la place du dessin sur le sac.</T>
-      <View style={[s.wrap, { marginTop: 10, alignItems: 'center', gap: 12 }]}>
-        {photo && <Image source={{ uri: photo }} accessibilityLabel="Image de la rubrique" resizeMode="contain" style={{ width: 72, height: 72, borderRadius: 16, backgroundColor: '#fff', borderWidth: 1, borderColor: t.line }} />}
-        <Btn kind="plain" label={photo ? 'Changer d’image' : 'Ajouter une image'} disabled={busy} onPress={choose} />
-        {photo && <Btn kind="plain" label="Retirer l’image" disabled={busy} onPress={() => { setPhoto(null); setChanged(true); }} />}
-      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={photo ? 'Changer d’image' : 'Ajouter une image'} disabled={busy} onPress={choose}
+        style={({ pressed }) => [{ alignItems: 'center', gap: 10, padding: 18, borderRadius: 20, borderWidth: 2.5, borderStyle: 'dashed', borderColor: '#49c208', backgroundColor: '#49c20818' }, (pressed || busy) && { opacity: 0.7 }]}>
+        {photo
+          ? <Image source={{ uri: photo }} accessibilityLabel="Image de la rubrique" resizeMode="contain" style={{ width: 104, height: 104, borderRadius: 18, backgroundColor: '#fff' }} />
+          : <View style={{ width: 66, height: 66, borderRadius: 33, backgroundColor: '#49c208', alignItems: 'center', justifyContent: 'center' }}><Icon name="image" color={INK} size={36} /></View>}
+        <View style={[s.row, { gap: 8, minHeight: 48, paddingHorizontal: 22, borderRadius: 14, backgroundColor: '#49c208' }]}>
+          <Icon name={photo ? 'edit' : 'plus'} color={INK} size={22} width={2.5} /><T w={600} size={19} color={INK}>{photo ? 'Changer d’image' : 'Ajouter une image'}</T>
+        </View>
+        <T size={15} color={t.dim} style={{ textAlign: 'center' }}>Logo du magasin ou photo de votre choix</T>
+      </Pressable>
+      {photo && <View style={{ alignItems: 'center', marginTop: 8 }}><Btn kind="plain" label="Retirer l’image" disabled={busy} onPress={() => { setPhoto(null); setChanged(true); }} /></View>}
       <ErrorText>{photoErr}</ErrorText>
       {picture && <Cropper logo picture={picture} busy={busy} error={photoErr} onCancel={() => { setPicture(null); setPhotoErr(null); }} onDone={frame} />}
       <Label>Couleur</Label>
