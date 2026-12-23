@@ -4,6 +4,7 @@ import { deleteList, leaveList, saveList, say, useStore } from '../lib/store';
 import { cutPhoto, pickPhoto, type Picture, type Square } from '../lib/photo';
 import type { List } from '../lib/types';
 import { Cropper } from './Cropper';
+import { InviteSheet } from './InviteSheet';
 import { Avatar, Btn, Choice, COLORS, ErrorText, Field, Icon, KINDS, Label, s, Sheet, T, useTheme, INK } from './ui';
 
 export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () => void; onDone: (id: string | null) => void }) {
@@ -30,13 +31,14 @@ export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () 
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
   const known = st.people.filter((p) => p.id !== st.me);
+  const [inviting, setInviting] = useState<string | null>(null);
 
-  async function save() {
+  async function save(thenInvite = false) {
     if (!name.trim()) return setErr('Donnez un nom à la rubrique.');
     setBusy(true);
     const r = await saveList({ name: name.trim(), icon, color, is_private: priv, ...(changed && { photo }) }, who, list?.id);
     setBusy(false);
-    if ('error' in r) setErr(r.error); else onDone(r.id);
+    if ('error' in r) setErr(r.error); else if (thenInvite) setInviting(r.id); else onDone(r.id);
   }
   async function remove() {
     if (!sure) return setSure(true);
@@ -55,6 +57,9 @@ export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () 
     </Sheet>
   );
 
+  // La rubrique est enregistrée d'abord : on ne peut inviter que dans une rubrique partagée.
+  if (inviting) return <InviteSheet listId={inviting} onClose={() => onDone(inviting)} />;
+
   return (
     <Sheet title={list ? 'Modifier la rubrique' : 'Nouvelle rubrique'} onClose={onClose}>
       <Label>Nom</Label><Field label="Nom de la rubrique" value={name} onChangeText={setName} maxLength={40} placeholder="Ex. Animalerie" />
@@ -62,8 +67,10 @@ export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () 
       <View style={s.wrap}><Choice on={!priv} onPress={() => setPriv(false)}><T>Partagée</T></Choice><Choice on={priv} onPress={() => setPriv(true)}><Icon name="lock" color={t.ink} size={20} /><T>Privée</T></Choice></View>
       <T size={15} color={t.dim} style={{ marginTop: 8 }}>{priv
         ? list && !list.is_private && who.length ? 'Les personnes avec qui vous la partagez n’y auront plus accès.' : 'Vous seul la verrez.'
-        : known.length ? 'Choisissez parmi vos proches : ils pourront accepter ou refuser. Pour quelqu’un de nouveau, utilisez « Inviter » dans la rubrique.' : 'Une fois la rubrique créée, touchez « Inviter » pour envoyer un lien.'}</T>
+        : known.length ? 'Choisissez parmi vos proches : ils pourront accepter ou refuser.' : 'Envoyez un lien à la personne de votre choix.'}</T>
       {!priv && known.length > 0 && <View style={[s.wrap, { marginTop: 10 }]}>{known.map((p) => <Choice key={p.id} on={who.includes(p.id)} onPress={() => setWho(who.includes(p.id) ? who.filter((x) => x !== p.id) : [...who, p.id])}><Avatar p={p} /><T>{p.name}{asked.includes(p.id) ? ' (en attente)' : ''}</T></Choice>)}</View>}
+      {!priv && <View style={{ marginTop: 12 }}><Btn icon="plus" disabled={busy} label="Inviter quelqu’un de nouveau" onPress={() => save(true)} /></View>}
+      {!priv && <ErrorText>{err}</ErrorText>}
       <Label>Type d’achats</Label>
       <View style={s.wrap}>{Object.entries(KINDS).map(([k, v]) => <Choice key={k} on={icon === k} onPress={() => setIcon(k)}><Icon name={k} color={t.ink} size={20} /><T>{v.label}</T></Choice>)}</View>
       <Label>Image (facultatif)</Label>
@@ -82,10 +89,10 @@ export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () 
       {picture && <Cropper logo picture={picture} busy={busy} error={photoErr} onCancel={() => { setPicture(null); setPhotoErr(null); }} onDone={frame} />}
       <Label>Couleur</Label>
       <View style={s.wrap}>{Object.entries(COLORS).map(([c, n]) => <Pressable key={c} accessibilityRole="button" accessibilityLabel={n} aria-pressed={c === color} onPress={() => setColor(c)} style={{ padding: 3, borderRadius: 16, borderWidth: 3, borderColor: c === color ? t.ink : 'transparent' }}><View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: c }} /></Pressable>)}</View>
-      <ErrorText>{err}</ErrorText>
+      {priv && <ErrorText>{err}</ErrorText>}
       <View style={[s.row, { justifyContent: 'space-between', marginTop: 24 }]}>
         {list ? <Btn kind="danger" disabled={busy} label={sure ? 'Confirmer' : 'Supprimer'} onPress={remove} /> : <Btn kind="plain" label="Annuler" onPress={onClose} />}
-        <Btn disabled={busy} label={busy ? 'Un instant…' : list ? 'Enregistrer' : 'Créer'} onPress={save} />
+        <Btn disabled={busy} label={busy ? 'Un instant…' : list ? 'Enregistrer' : 'Créer'} onPress={() => save()} />
       </View>
     </Sheet>
   );

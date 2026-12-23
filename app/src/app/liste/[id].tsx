@@ -1,23 +1,22 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Image, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { InviteSheet } from '../../components/InviteSheet';
 import { ItemSheet } from '../../components/ItemSheet';
 import { ListSheet } from '../../components/ListSheet';
-import { Avatar, BRAND, Btn, Icon, IconBtn, INK, s, Sheet, T, useTheme } from '../../components/ui';
+import { Avatar, BRAND, Btn, Icon, IconBtn, INK, s, T, useTheme } from '../../components/ui';
 import { norm, recent, toBuy, when } from '../../lib/logic';
-import { editItem, invite, say, useStore } from '../../lib/store';
+import { editItem, say, useStore } from '../../lib/store';
 import type { Item } from '../../lib/types';
 
-const APP_URL = process.env.EXPO_PUBLIC_APP_URL ?? '';
-const CAN_SHARE = Platform.OS !== 'web' || (typeof navigator !== 'undefined' && 'share' in navigator);
 const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function ListScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const st = useStore(), t = useTheme(), inset = useSafeAreaInsets();
   const [all, setAll] = useState(false), [adding, setAdding] = useState(false);
-  const [edit, setEdit] = useState<string | null>(null), [settings, setSettings] = useState(false), [code, setCode] = useState<string | null>(null);
+  const [edit, setEdit] = useState<string | null>(null), [settings, setSettings] = useState(false), [inviting, setInviting] = useState(false);
   const list = st.lists.find((l) => l.id === id);
   if (!list) return <View style={{ flex: 1, padding: 24, paddingTop: inset.top + 24, gap: 16, backgroundColor: t.bg }}><T size={20}>Cette rubrique n’est plus disponible.</T><Btn label="Retour aux rubriques" onPress={back} /></View>;
 
@@ -34,18 +33,6 @@ export default function ListScreen() {
     editItem(i.id, { bought: !i.bought });
     say(i.bought ? `${i.title} est de retour dans la liste` : `${i.title} est acheté`, () => editItem(i.id, { bought: i.bought }));
   }
-  async function askInvite() {
-    const c = await invite(id);
-    if (c) setCode(c); else say('Impossible de créer un code. Vérifiez votre connexion.');
-  }
-  const url = APP_URL && code ? `${APP_URL}?invitation=${code}` : '';
-  const me = person(st.me)?.name ?? 'Un proche';
-  const message = `${me} souhaite partager un panier avec vous, pour vous aider à coordonner vos achats.\n${url ? `${url}\n` : ''}(Code de secours dans BuyTo : ${code})`;
-  async function copy() {
-    try { await navigator.clipboard.writeText(message); say('Invitation copiée. Collez-la dans un message.'); }
-    catch { say('La copie n’a pas marché. Utilisez le code affiché.'); }
-  }
-
   const row = (i: Item) => {
     const sub = i.bought ? boughtText(i) : [i.note, by(i.added_by) && `ajouté${by(i.added_by)}`].filter(Boolean).join(' · ');
     return (
@@ -78,7 +65,7 @@ export default function ListScreen() {
           <View style={[s.wrap, { marginTop: 12, alignItems: 'center' }]}>
             <View style={c.pill}>{list.is_private ? <Icon name="lock" color="#fff" size={20} /> : <View style={{ flexDirection: 'row' }}>{people.slice(0, 5).map((p, i) => <Avatar key={p.id} p={p} first={!i} />)}</View>}
               <T color="#fff" style={{ flexShrink: 1 }}>{list.is_private ? 'Visible par vous seul' : others.length ? `Avec ${others.map((p) => p.name).join(', ')}` : 'Vous seul pour l’instant'}</T></View>
-            {!list.is_private && list.owner_id === st.me && <Pressable accessibilityRole="button" onPress={askInvite} style={[c.pill, { backgroundColor: '#fff' }]}><Icon name="plus" color={INK} size={20} /><T w={600} color={INK}>Inviter</T></Pressable>}
+            {!list.is_private && list.owner_id === st.me && <Pressable accessibilityRole="button" onPress={() => setInviting(true)} style={[c.pill, { backgroundColor: '#fff' }]}><Icon name="plus" color={INK} size={20} /><T w={600} color={INK}>Inviter</T></Pressable>}
           </View>
         </View></View>
         <View style={[c.inner, { paddingTop: 18 }]}>
@@ -98,16 +85,7 @@ export default function ListScreen() {
       {adding && <ItemSheet list={list} onClose={() => setAdding(false)} />}
       {editing && <ItemSheet item={editing} list={list} onClose={() => setEdit(null)} />}
       {settings && <ListSheet list={list} onClose={() => setSettings(false)} onDone={(x) => { setSettings(false); if (!x) back(); }} />}
-      {code && <Sheet title="Inviter quelqu’un" onClose={() => setCode(null)}>
-        <T style={{ marginTop: 10, marginBottom: 16 }}>Envoyez ce lien à la personne. En le touchant, elle pourra accepter ou refuser, sans rien taper.</T>
-        <View style={{ gap: 10 }}>
-          {CAN_SHARE && <Btn label="Envoyer le lien" onPress={() => { Share.share({ message }).catch(() => {}); }} />}
-          {Platform.OS === 'web' && <Btn kind={CAN_SHARE ? 'plain' : 'main'} label="Copier le lien" onPress={copy} />}
-        </View>
-        <T size={15} color={t.dim} style={{ marginTop: 18 }}>En secours, avec « J’ai reçu un code » :</T>
-        <T size={30} w={600} style={{ textAlign: 'center', marginVertical: 8, letterSpacing: 2, userSelect: 'text' }}>{code}</T>
-        <T size={15} color={t.dim}>Le lien et le code donnent accès à « {list.name} » uniquement et expirent au bout de 7 jours. Ne les donnez qu’à des proches.</T>
-      </Sheet>}
+      {inviting && <InviteSheet listId={id} onClose={() => setInviting(false)} />}
     </>
   );
 }
