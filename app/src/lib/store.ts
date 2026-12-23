@@ -1,25 +1,29 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { randomUUID } from 'expo-crypto';
+import * as Linking from 'expo-linking';
 import { useSyncExternalStore } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { KEEP } from './logic';
 import { configured, supabase } from './supabase';
-import type { Account, Item, ItemEdit, List, Member, Op, Profile } from './types';
+import type { Account, Invite, Item, ItemEdit, Pending, List, Member, Op, Profile } from './types';
 
-type Server = { lists: List[]; members: Member[]; items: Item[]; people: Profile[]; account: Account | null };
+type Server = { lists: List[]; members: Member[]; items: Item[]; people: Profile[]; account: Account | null; pending_invites: Pending[]; invites: Invite[] };
 type State = Server & {
   ready: boolean; me: string | null; email: string | null; hasProfile: boolean; offline: boolean; pending: number;
+  /** Code reçu par lien, et l'invitation correspondante une fois connecté. */
+  code: string | null; link: Invite | null;
   notice: { text: string; undo?: () => void } | null;
 };
 type ListInput = Pick<List, 'name' | 'icon' | 'color' | 'is_private'>;
 
-const EMPTY: Server = { lists: [], members: [], items: [], people: [], account: null };
+const EMPTY: Server = { lists: [], members: [], items: [], people: [], account: null, pending_invites: [], invites: [] };
 const CACHE = 'buyto-cache-v1';
+const LINK = 'buyto-invitation';
 const NET = 'Pas de connexion. Réessayez dans un instant.';
 
 let server: Server = EMPTY;
 let ops: Op[] = []; // Modifications d'articles pas encore reçues par le serveur.
-let state: State = { ...EMPTY, ready: false, me: null, email: null, hasProfile: false, offline: false, pending: 0, notice: null };
+let state: State = { ...EMPTY, ready: false, me: null, email: null, hasProfile: false, offline: false, pending: 0, notice: null, code: null, link: null };
 const listeners = new Set<() => void>();
 let seq = 0;
 let flushing = false;
@@ -51,15 +55,17 @@ export async function refresh() {
   if (!state.me) return;
   const mine = ++seq;
   const since = new Date(Date.now() - KEEP).toISOString();
-  const [l, m, i, p, a] = await Promise.all([
+  const [l, m, i, p, a, w, v] = await Promise.all([
     supabase.from('lists').select('id,owner_id,name,icon,color,is_private,created_at').order('created_at'),
     supabase.from('list_members').select('list_id,user_id').order('created_at'),
     supabase.from('items').select('*').or(`bought.eq.false,bought_at.gt.${since}`).order('created_at', { ascending: false }),
     supabase.from('profiles').select('id,name,color,photo_at'),
     supabase.from('accounts').select('first_name,last_name,birth_date'),
+    supabase.from('invitations').select('list_id,user_id'),
+    supabase.rpc('my_invitations'),
   ]);
   if (mine !== seq) return; // Une réponse plus récente existe.
-  if (l.error || m.error || i.error || p.error || a.error) return set({ offline: true });
+  if (l.error || m.error || i.error || p.error || a.error || w.error || v.error) return set({ offline: true });
   // Les photos déjà reçues sont gardées : on ne télécharge que les nouvelles.
   const known = new Map(server.people.map((x) => [x.id, x]));
   const changed = p.data.filter((x) => x.photo_at && known.get(x.id)?.photo_at !== x.photo_at).map((x) => x.id);
@@ -73,9 +79,34 @@ export async function refresh() {
     // Téléchargement raté : on garde l'ancienne photo et on réessaiera.
     return { ...x, photo: old?.photo ?? null, photo_at: old?.photo_at ?? null };
   });
-  server = { lists: l.data, members: m.data, items: i.data, people, account: a.data[0] ?? null };
+  server = { lists: l.data, members: m.data, items: i.data, people, account: a.data[0] ?? null, pending_invites: w.data, invites: v.data as Invite[] };
   set({ offline: false, hasProfile: p.data.some((x) => x.id === state.me) });
   persist();
+  await preview();
+}
+
+/** Qui invite, et à quoi : demandé au serveur une fois la personne connectée. */
+async function preview() {
+  const code = state.code;
+  if (!code || state.link || !state.hasProfile) return;
+  const { data, error } = await supabase.rpc('preview_invite', { code });
+  if (error || state.code !== code) return; // Pas de réseau : on réessaiera.
+  const found = (data as (Invite & { member: boolean })[])[0];
+  if (found && !found.member) return set({ link: found });
+  forget();
+  say(found ? `Vous avez déjà le panier ${found.list_name}.` : 'Cette invitation n’est plus valable. Demandez un nouveau lien.');
+}
+function forget() {
+  AsyncStorage.removeItem(LINK).catch(() => {});
+  set({ code: null, link: null });
+}
+/** Retient le code d'un lien d'invitation, même le temps de créer un compte. */
+async function readLink(url: string | null) {
+  const code = url?.match(/[?&]invitation=([A-Za-z0-9-]{6,20})/)?.[1];
+  if (!code) return;
+  await AsyncStorage.setItem(LINK, code).catch(() => {});
+  set({ code, link: null });
+  if (Platform.OS === 'web') window.history.replaceState(null, '', window.location.pathname);
 }
 
 async function flush() {
@@ -116,7 +147,7 @@ function connect() {
   if (connected) return; // Le client se reconnecte seul.
   connected = true;
   const c = supabase.channel('buyto');
-  for (const table of ['lists', 'list_members', 'items']) c.on('postgres_changes', { event: '*', schema: 'public', table }, soon);
+  for (const table of ['lists', 'list_members', 'items', 'invitations']) c.on('postgres_changes', { event: '*', schema: 'public', table }, soon);
   c.subscribe((s) => { live = s === 'SUBSCRIBED'; if (live) soon(); });
 }
 
@@ -125,6 +156,9 @@ export async function start() {
   if (started) return;
   started = true;
   if (!configured) return set({ ready: true });
+  set({ code: await AsyncStorage.getItem(LINK).catch(() => null) });
+  await readLink(await Linking.getInitialURL().catch(() => null));
+  Linking.addEventListener('url', (e) => { void readLink(e.url).then(preview); });
   const { data } = await supabase.auth.getSession();
   const me = data.session?.user.id ?? null;
   if (me) {
@@ -135,7 +169,7 @@ export async function start() {
     state = { ...state, me, email: data.session?.user.email || null };
     set({ hasProfile: server.people.some((p) => p.id === me) });
     if (!state.hasProfile) await refresh();
-    connect(); void sync();
+    connect(); void sync().then(preview);
   }
   set({ ready: true });
   AppState.addEventListener('change', (s) => {
@@ -206,6 +240,7 @@ async function leave() {
   await supabase.auth.signOut({ scope: 'local' });
   await supabase.removeAllChannels();
   connected = false; live = false; server = EMPTY; ops = []; seq++;
+  state = { ...state, link: null };
   await AsyncStorage.removeItem(CACHE).catch(() => {});
   set({ me: null, email: null, hasProfile: false, offline: false, notice: null });
 }
@@ -235,9 +270,14 @@ export async function saveList(v: ListInput, members: string[], id?: string): Pr
   let failed = false;
   if (!v.is_private) {
     const now = server.members.filter((m) => m.list_id === lid && m.user_id !== state.me).map((m) => m.user_id);
-    const add = members.filter((u) => !now.includes(u)), drop = now.filter((u) => !members.includes(u));
-    if (add.length) failed = !!(await supabase.from('list_members').insert(add.map((user_id) => ({ list_id: lid, user_id })))).error;
+    const asked = server.pending_invites.filter((x) => x.list_id === lid).map((x) => x.user_id);
+    const drop = now.filter((u) => !members.includes(u)), cancel = asked.filter((u) => !members.includes(u));
+    // Personne n'est ajouté d'office : chacun reçoit une demande à accepter ou refuser.
+    for (const user_id of members.filter((u) => !now.includes(u) && !asked.includes(u))) {
+      failed = !!(await supabase.rpc('invite_person', { list_id: lid, user_id })).error || failed;
+    }
     if (drop.length) failed = !!(await supabase.from('list_members').delete().eq('list_id', lid).in('user_id', drop)).error || failed;
+    if (cancel.length) failed = !!(await supabase.from('invitations').delete().eq('list_id', lid).in('user_id', cancel)).error || failed;
   }
   await refresh();
   if (failed) say('Rubrique enregistrée, mais les personnes n’ont pas pu être mises à jour.');
@@ -253,6 +293,27 @@ export async function leaveList(id: string) {
   if (error) return NET;
   await refresh(); return null;
 }
+export async function answerInvite(invite: Invite, accept: boolean): Promise<string | null> {
+  if (state.link?.list_id === invite.list_id) {
+    if (accept) {
+      const { error } = await supabase.rpc('join_list', { code: state.code! });
+      if (error && error.message !== 'invite_invalid') return NET;
+      forget();
+      if (error) { say('Cette invitation n’est plus valable. Demandez un nouveau lien.'); return 'Invitation expirée.'; }
+    } else {
+      // La même invitation a pu aussi arriver dans l'application : on l'écarte.
+      await supabase.from('invitations').delete().eq('list_id', invite.list_id).eq('user_id', state.me!);
+      forget();
+    }
+  } else {
+    const { error } = await supabase.rpc('respond_invitation', { list_id: invite.list_id, accept });
+    if (error && error.message !== 'invite_invalid') return NET;
+  }
+  server = { ...server, invites: server.invites.filter((x) => x.list_id !== invite.list_id) };
+  set();
+  await refresh(); return null;
+}
+
 export async function invite(list_id: string): Promise<string | null> {
   const { data, error } = await supabase.rpc('create_invite', { list_id });
   return error ? null : `${data.slice(0, 4)}-${data.slice(4)}`;

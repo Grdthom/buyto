@@ -50,8 +50,9 @@ select pg_temp.ok((select taken_by is null from items where title='Lait'), 'un n
 update items set bought=false;
 select pg_temp.ok((select bool_and(bought_by is null and bought_at is null) from items), 'achat annulé');
 insert into lists(id,name) values ('10000000-0000-0000-0000-000000000003','Pharmacie');
-insert into list_members(list_id,user_id) values ('10000000-0000-0000-0000-000000000003', :'B');
-select pg_temp.ok((select count(*)=4 + 1 from list_members), 'ajout direct d''un proche connu');
+select invite_person('10000000-0000-0000-0000-000000000003', :'B');
+select pg_temp.be(:'B'); select respond_invitation('10000000-0000-0000-0000-000000000003', true); select pg_temp.be(:'A');
+select pg_temp.ok((select count(*)=4 + 1 from list_members), 'proche connu ajouté après son accord');
 update lists set is_private=true where id=:'L';
 select pg_temp.be(:'B');
 select pg_temp.ok((select count(*)=0 from items) and not exists(select 1 from lists where id=:'L'), 'passage en privé : accès coupé');

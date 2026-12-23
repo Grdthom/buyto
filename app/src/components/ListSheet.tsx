@@ -11,7 +11,8 @@ export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () 
   const [priv, setPriv] = useState(list?.is_private ?? false);
   const [icon, setIcon] = useState(list?.icon ?? 'panier');
   const [color, setColor] = useState(list?.color ?? Object.keys(COLORS)[st.lists.length % 6]);
-  const [who, setWho] = useState(() => st.members.filter((m) => m.list_id === list?.id && m.user_id !== st.me).map((m) => m.user_id));
+  const asked = st.pending_invites.filter((x) => x.list_id === list?.id).map((x) => x.user_id);
+  const [who, setWho] = useState(() => [...st.members.filter((m) => m.list_id === list?.id && m.user_id !== st.me).map((m) => m.user_id), ...asked]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
@@ -48,8 +49,8 @@ export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () 
       <View style={s.wrap}><Choice on={!priv} onPress={() => setPriv(false)}><T>Partagée</T></Choice><Choice on={priv} onPress={() => setPriv(true)}><Icon name="lock" color={t.ink} size={20} /><T>Privée</T></Choice></View>
       <T size={15} color={t.dim} style={{ marginTop: 8 }}>{priv
         ? list && !list.is_private && who.length ? 'Les personnes avec qui vous la partagez n’y auront plus accès.' : 'Vous seul la verrez.'
-        : known.length ? 'Choisissez parmi vos proches. Pour quelqu’un de nouveau, utilisez « Inviter » dans la rubrique.' : 'Une fois la rubrique créée, touchez « Inviter » pour envoyer un code.'}</T>
-      {!priv && known.length > 0 && <View style={[s.wrap, { marginTop: 10 }]}>{known.map((p) => <Choice key={p.id} on={who.includes(p.id)} onPress={() => setWho(who.includes(p.id) ? who.filter((x) => x !== p.id) : [...who, p.id])}><Avatar p={p} /><T>{p.name}</T></Choice>)}</View>}
+        : known.length ? 'Choisissez parmi vos proches : ils pourront accepter ou refuser. Pour quelqu’un de nouveau, utilisez « Inviter » dans la rubrique.' : 'Une fois la rubrique créée, touchez « Inviter » pour envoyer un lien.'}</T>
+      {!priv && known.length > 0 && <View style={[s.wrap, { marginTop: 10 }]}>{known.map((p) => <Choice key={p.id} on={who.includes(p.id)} onPress={() => setWho(who.includes(p.id) ? who.filter((x) => x !== p.id) : [...who, p.id])}><Avatar p={p} /><T>{p.name}{asked.includes(p.id) ? ' (en attente)' : ''}</T></Choice>)}</View>}
       <Label>Type d’achats</Label>
       <View style={s.wrap}>{Object.entries(KINDS).map(([k, v]) => <Choice key={k} on={icon === k} onPress={() => setIcon(k)}><Icon name={k} color={t.ink} size={20} /><T>{v.label}</T></Choice>)}</View>
       <Label>Couleur</Label>

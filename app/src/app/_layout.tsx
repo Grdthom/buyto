@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BRAND, INK, T, useTheme } from '../components/ui';
+import { InvitePopup } from '../components/InvitePopup';
 import { Complete, Welcome } from '../components/Welcome';
 import { dismiss, start, useStore } from '../lib/store';
 import { configured } from '../lib/supabase';
@@ -38,6 +39,7 @@ export default function Layout() {
       <StatusBar style={hasProfile && (account || later) ? 'auto' : 'dark'} />
       {!configured ? <View style={{ flex: 1, justifyContent: 'center', padding: 24, backgroundColor: t.bg }}><T>L’application n’est pas encore reliée à son serveur (fichier .env manquant).</T></View>
         : pathname === '/confidentialite' || (hasProfile && (account || later)) ? <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }} /> : me && (hasProfile || email) ? <Complete onLater={hasProfile ? () => setLater(true) : undefined} /> : <Welcome />}
+      {hasProfile && (account || later) && <InvitePopup />}
       <Notice />
     </SafeAreaProvider>
   );

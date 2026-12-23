@@ -10,6 +10,7 @@ import { addItem, editItem, invite, say, useStore } from '../../lib/store';
 import type { Item } from '../../lib/types';
 
 const APP_URL = process.env.EXPO_PUBLIC_APP_URL ?? '';
+const CAN_SHARE = Platform.OS !== 'web' || (typeof navigator !== 'undefined' && 'share' in navigator);
 const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function ListScreen() {
@@ -54,7 +55,13 @@ export default function ListScreen() {
     const c = await invite(id);
     if (c) setCode(c); else say('Impossible de créer un code. Vérifiez votre connexion.');
   }
-  const message = `Rejoins ma liste « ${list.name} » sur BuyTo avec le code ${code}${APP_URL && ` : ${APP_URL}`}`;
+  const url = APP_URL && code ? `${APP_URL}?invitation=${code}` : '';
+  const me = person(st.me)?.name ?? 'Un proche';
+  const message = `${me} souhaite partager un panier avec vous, pour vous aider à coordonner vos achats.\n${url ? `${url}\n` : ''}(Code de secours dans BuyTo : ${code})`;
+  async function copy() {
+    try { await navigator.clipboard.writeText(message); say('Invitation copiée. Collez-la dans un message.'); }
+    catch { say('La copie n’a pas marché. Utilisez le code affiché.'); }
+  }
 
   const row = (i: Item) => {
     const sub = i.bought ? boughtText(i) : [i.note, by(i.added_by) && `ajouté${by(i.added_by)}`].filter(Boolean).join(' · ');
@@ -110,10 +117,14 @@ export default function ListScreen() {
       {editing && <ItemSheet item={editing} list={list} onClose={() => setEdit(null)} />}
       {settings && <ListSheet list={list} onClose={() => setSettings(false)} onDone={(x) => { setSettings(false); if (!x) back(); }} />}
       {code && <Sheet title="Inviter quelqu’un" onClose={() => setCode(null)}>
-        <T style={{ marginTop: 10 }}>Cette personne ouvre BuyTo, touche « J’ai reçu un code » et saisit :</T>
-        <T size={38} w={600} style={{ textAlign: 'center', marginVertical: 20, letterSpacing: 2, userSelect: 'text' }}>{code}</T>
-        <T size={15} color={t.dim} style={{ marginBottom: 16 }}>Le code donne accès à « {list.name} » uniquement et expire au bout de 7 jours. Ne le donnez qu’à des proches.</T>
-        {(Platform.OS !== 'web' || (typeof navigator !== 'undefined' && 'share' in navigator)) && <Btn label="Envoyer l’invitation" onPress={() => { Share.share({ message }).catch(() => {}); }} />}
+        <T style={{ marginTop: 10, marginBottom: 16 }}>Envoyez ce lien à la personne. En le touchant, elle pourra accepter ou refuser, sans rien taper.</T>
+        <View style={{ gap: 10 }}>
+          {CAN_SHARE && <Btn label="Envoyer le lien" onPress={() => { Share.share({ message }).catch(() => {}); }} />}
+          {Platform.OS === 'web' && <Btn kind={CAN_SHARE ? 'plain' : 'main'} label="Copier le lien" onPress={copy} />}
+        </View>
+        <T size={15} color={t.dim} style={{ marginTop: 18 }}>En secours, avec « J’ai reçu un code » :</T>
+        <T size={30} w={600} style={{ textAlign: 'center', marginVertical: 8, letterSpacing: 2, userSelect: 'text' }}>{code}</T>
+        <T size={15} color={t.dim}>Le lien et le code donnent accès à « {list.name} » uniquement et expirent au bout de 7 jours. Ne les donnez qu’à des proches.</T>
       </Sheet>}
     </>
   );

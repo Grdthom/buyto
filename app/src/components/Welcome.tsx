@@ -31,6 +31,10 @@ const Alt = ({ label, onPress }: { label: string; onPress: () => void }) => (
 );
 const Line = ({ name, children }: { name: string; children: ReactNode }) => <View style={{ gap: 4 }}><T w={500} size={16} color={INK}>{name}</T>{children}</View>;
 
+function Invited() {
+  return useStore().code ? <View style={{ backgroundColor: '#fff', borderRadius: 14, padding: 14 }}><T w={600} color={INK}>Quelqu’un souhaite partager un panier avec vous. Créez votre compte ou connectez-vous pour répondre.</T></View> : null;
+}
+
 function Form({ title, intro, button, footer }: { title: string; intro: string; button: string; footer: ReactNode }) {
   const st = useStore();
   const [first, setFirst] = useState(st.people.find((p) => p.id === st.me)?.name ?? ''), [last, setLast] = useState(''), [birth, setBirth] = useState('');
@@ -53,6 +57,7 @@ function Form({ title, intro, button, footer }: { title: string; intro: string; 
     <Page>
       <T role="header" size={29} w={600} color={INK}>{title}</T>
       <T color={INK}>{intro}</T>
+      <Invited />
       <Line name="Prénom"><Field label="Prénom" value={first} onChangeText={setFirst} maxLength={24} autoComplete="given-name" style={field} /></Line>
       <Line name="Nom"><Field label="Nom" value={last} onChangeText={setLast} maxLength={60} autoComplete="family-name" style={field} /></Line>
       <Line name="Date de naissance"><Field label="Date de naissance" value={birth} onChangeText={(v) => setBirth(typeDate(v))} inputMode="numeric" maxLength={10} placeholder="JJ/MM/AAAA" placeholderTextColor={hint} style={field} /></Line>
@@ -81,6 +86,7 @@ function Login({ onCreate }: { onCreate: () => void }) {
   return (
     <Page>
       <T role="header" size={29} w={600} color={INK}>Se connecter</T>
+      <Invited />
       <Line name="Adresse e-mail"><Field label="Adresse e-mail" value={email} onChangeText={setEmail} inputMode="email" autoCapitalize="none" autoCorrect={false} autoComplete="email" style={field} /></Line>
       <Line name="Mot de passe"><Field label="Mot de passe" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete="current-password" onSubmitEditing={go} style={field} /></Line>
       <Err text={err} />
