@@ -1,5 +1,6 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+import { Platform } from 'react-native';
 
 const SIZE = 256, WORK = 1600;
 
@@ -10,7 +11,9 @@ export type Square = { x: number; y: number; side: number };
 export async function pickPhoto(): Promise<Picture | null> {
   const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, exif: false });
   if (r.canceled) return null;
-  const { uri } = r.assets[0];
+  let { uri } = r.assets[0];
+  // Un logo à fond transparent deviendrait noir en JPEG : on le pose d'abord sur du blanc.
+  if (Platform.OS === 'web' && r.assets[0].mimeType !== 'image/jpeg') uri = await onWhite(uri);
   // Copie réduite, avec l'orientation de l'appareil photo déjà appliquée : l'aperçu et le découpage concordent.
   let image = await ImageManipulator.manipulate(uri).renderAsync();
   if (Math.max(image.width, image.height) > WORK) {
@@ -20,13 +23,33 @@ export async function pickPhoto(): Promise<Picture | null> {
   return { uri: copy.uri, width: copy.width, height: copy.height };
 }
 
+function onWhite(uri: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new window.Image();
+    img.onerror = reject;
+    img.onload = () => {
+      const k = Math.min(1, WORK / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      resolve(c.toDataURL('image/jpeg', 0.92));
+    };
+    img.src = uri;
+  });
+}
+
 /** Découpe le carré choisi et rend une photo légère, sans le lieu ni la date de la prise de vue. */
 export async function cutPhoto(p: Picture, sq: Square): Promise<string> {
-  const side = Math.max(1, Math.min(Math.round(sq.side), p.width, p.height));
-  const inside = (v: number, max: number) => Math.min(Math.max(0, Math.round(v)), max - side);
+  // Le carré peut dépasser d'une image large ou haute (logo montré en entier) : on ne garde que ce qu'elle couvre.
+  const span = (from: number, max: number) => {
+    const start = Math.min(Math.max(0, Math.round(from)), max - 1);
+    return { start, length: Math.max(1, Math.min(Math.round(from + sq.side), max) - start) };
+  };
+  const x = span(sq.x, p.width), y = span(sq.y, p.height);
   const small = await ImageManipulator.manipulate(p.uri)
-    .crop({ originX: inside(sq.x, p.width), originY: inside(sq.y, p.height), width: side, height: side })
-    .resize({ width: SIZE, height: SIZE })
+    .crop({ originX: x.start, originY: y.start, width: x.length, height: y.length })
+    .resize(x.length >= y.length ? { width: SIZE } : { height: SIZE })
     .renderAsync();
   const out = await small.saveAsync({ format: SaveFormat.JPEG, compress: 0.75, base64: true });
   return `data:image/jpeg;base64,${out.base64}`;

@@ -1,6 +1,6 @@
 export type Profile = { id: string; name: string; color: string; photo?: string | null; photo_at?: string | null };
 export type Account = { first_name: string; last_name: string; birth_date: string };
-export type List = { id: string; owner_id: string; name: string; icon: string; color: string; is_private: boolean; created_at: string };
+export type List = { id: string; owner_id: string; name: string; icon: string; color: string; is_private: boolean; created_at: string; photo?: string | null; photo_at?: string | null };
 export type Invite = { list_id: string; list_name: string; inviter: string; photo: string | null };
 export type Pending = { list_id: string; user_id: string };
 export type Member = { list_id: string; user_id: string };

@@ -20,7 +20,7 @@ function Bag({ l, width }: { l: List; width: number }) {
       <View style={[b.handle, { borderColor: l.color }]} />
       <View style={[b.bag, { backgroundColor: l.color }]}>
         {l.is_private && <View style={b.flap}><Icon name="lock" color="#fff" /></View>}
-        <Icon name={l.icon} color="#fff" size={34} />
+        {l.photo ? <Image source={{ uri: l.photo }} resizeMode="contain" style={b.photo} /> : <Icon name={l.icon} color="#fff" size={34} />}
         <View style={{ flex: 1, minHeight: 8 }} />
         <T w={600} size={21} color="#fff" lines={2}>{l.name}</T>
         <T size={15} color="#fff">{left.length ? `${left.length} à acheter` : 'Rien à acheter'}</T>
@@ -97,6 +97,7 @@ const b = StyleSheet.create({
   inner: { width: '100%', maxWidth: 820, alignSelf: 'center', paddingHorizontal: 18 },
   seg: { borderWidth: 2, borderColor: INK, borderRadius: 22, paddingHorizontal: 15, minHeight: 44, justifyContent: 'center' },
   handle: { alignSelf: 'center', width: '42%', height: 35, borderWidth: 7, borderBottomWidth: 0, borderTopLeftRadius: 40, borderTopRightRadius: 40, marginBottom: -1 },
+  photo: { width: 64, height: 64, borderRadius: 14, backgroundColor: '#fff' },
   bag: { minHeight: 190, padding: 15, borderRadius: 6, borderBottomLeftRadius: 18, borderBottomRightRadius: 18, overflow: 'hidden' },
   flap: { height: 40, margin: -15, marginBottom: 12, backgroundColor: '#0004', alignItems: 'center', justifyContent: 'center' },
 });

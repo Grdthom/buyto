@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ItemSheet } from '../../components/ItemSheet';
 import { ListSheet } from '../../components/ListSheet';
@@ -88,7 +88,10 @@ export default function ListScreen() {
         <View style={{ position: 'absolute', top: -800, left: 0, right: 0, height: 800, backgroundColor: list.color }} />
         <View style={{ backgroundColor: list.color, paddingTop: inset.top + 8, paddingBottom: 20 }}><View style={c.inner}>
           <View style={[s.row, { justifyContent: 'space-between', marginHorizontal: -10 }]}><IconBtn name="back" label="Retour aux rubriques" color="#fff" onPress={back} /><IconBtn name="edit" label="Réglages de la rubrique" color="#fff" onPress={() => setSettings(true)} /></View>
-          <T role="header" size={38} w={600} color="#fff">{list.name}</T>
+          <View style={[s.row, { gap: 12 }]}>
+            {list.photo && <Image source={{ uri: list.photo }} resizeMode="contain" style={{ width: 56, height: 56, borderRadius: 14, backgroundColor: '#fff' }} />}
+            <T role="header" size={38} w={600} color="#fff" style={{ flex: 1 }}>{list.name}</T>
+          </View>
           <View style={[s.wrap, { marginTop: 12, alignItems: 'center' }]}>
             <View style={c.pill}>{list.is_private ? <Icon name="lock" color="#fff" size={20} /> : <View style={{ flexDirection: 'row' }}>{people.slice(0, 5).map((p, i) => <Avatar key={p.id} p={p} first={!i} />)}</View>}
               <T color="#fff" style={{ flexShrink: 1 }}>{list.is_private ? 'Visible par vous seul' : others.length ? `Avec ${others.map((p) => p.name).join(', ')}` : 'Vous seul pour l’instant'}</T></View>

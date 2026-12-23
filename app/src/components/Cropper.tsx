@@ -10,10 +10,12 @@ const MAX = 5;
 const NO_SCROLL = (Platform.OS === 'web' ? { touchAction: 'none', userSelect: 'none', cursor: 'move' } : {}) as ViewStyle;
 
 /** Cadrage : on glisse la photo sous le rond, on zoome en pinçant ou avec les boutons. */
-export function Cropper({ picture, busy, error, onCancel, onDone }: { picture: Picture; busy: boolean; error: string | null; onCancel: () => void; onDone: (sq: Square) => void }) {
+export function Cropper({ picture, logo, busy, error, onCancel, onDone }: { picture: Picture; logo?: boolean; busy: boolean; error: string | null; onCancel: () => void; onDone: (sq: Square) => void }) {
   const t = useTheme(), inset = useSafeAreaInsets(), win = useWindowDimensions();
   const frame = Math.round(Math.max(200, Math.min(win.width - 48, win.height - 340, 360)));
   const base = frame / Math.min(picture.width, picture.height); // à zoom 1, la photo remplit tout le carré
+  // Pour un logo, on peut dézoomer jusqu'à le voir en entier.
+  const min = logo ? Math.min(picture.width, picture.height) / Math.max(picture.width, picture.height) : 1;
   // x, y : décalage du centre de la photo par rapport au centre du carré.
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
   const size = useRef({ frame, base });
@@ -22,7 +24,7 @@ export function Cropper({ picture, busy, error, onCancel, onDone }: { picture: P
   function change(dx: number, dy: number, factor: number) {
     setView((v) => {
       const { frame: f, base: b } = size.current;
-      const zoom = Math.min(MAX, Math.max(1, v.zoom * factor)), k = zoom / v.zoom;
+      const zoom = Math.min(MAX, Math.max(min, v.zoom * factor)), k = zoom / v.zoom;
       const keep = (value: number, length: number) => { const m = Math.max(0, (length * b * zoom - f) / 2); return Math.min(m, Math.max(-m, value)); };
       return { zoom, x: keep(v.x * k + dx, picture.width), y: keep(v.y * k + dy, picture.height) };
     });
@@ -57,19 +59,19 @@ export function Cropper({ picture, busy, error, onCancel, onDone }: { picture: P
   return (
     <Modal transparent animationType="fade" onRequestClose={onCancel} statusBarTranslucent navigationBarTranslucent>
       <View style={{ flex: 1, backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center', gap: 16, paddingTop: inset.top + 12, paddingBottom: inset.bottom + 16, paddingHorizontal: 20 }}>
-        <T role="header" size={26} w={600}>Cadrer la photo</T>
+        <T role="header" size={26} w={600}>{logo ? 'Cadrer l’image' : 'Cadrer la photo'}</T>
         <T color={t.dim} style={{ textAlign: 'center' }}>Glissez pour la placer. Pincez avec deux doigts pour zoomer.</T>
-        <View {...pan.panHandlers} accessibilityLabel="Zone de cadrage" style={[{ width: frame, height: frame, overflow: 'hidden', borderRadius: 16, backgroundColor: '#000' }, NO_SCROLL]}>
+        <View {...pan.panHandlers} accessibilityLabel="Zone de cadrage" style={[{ width: frame, height: frame, overflow: 'hidden', borderRadius: 16, backgroundColor: logo ? '#fff' : '#000' }, NO_SCROLL]}>
           <View style={{ width: frame, height: frame, pointerEvents: 'none' }}>
             <Image source={{ uri: picture.uri }} style={{ position: 'absolute', width: w, height: h, left: (frame - w) / 2 + view.x, top: (frame - h) / 2 + view.y }} />
-            <Svg width={frame} height={frame} style={{ position: 'absolute', left: 0, top: 0 }}>
+            {!logo && <Svg width={frame} height={frame} style={{ position: 'absolute', left: 0, top: 0 }}>
               <Path d={`M0 0H${frame}V${frame}H0ZM${r} 0a${r} ${r} 0 1 0 0.01 0Z`} fill="#000" fillOpacity={0.6} fillRule="evenodd" />
               <Circle cx={r} cy={r} r={r - 1} stroke="#fff" strokeWidth={2} fill="none" />
-            </Svg>
+            </Svg>}
           </View>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-          <Btn label="−  Dézoomer" kind="plain" disabled={view.zoom <= 1} onPress={() => change(0, 0, 1 / 1.25)} />
+          <Btn label="−  Dézoomer" kind="plain" disabled={view.zoom <= min} onPress={() => change(0, 0, 1 / 1.25)} />
           <Btn label="+  Zoomer" kind="plain" disabled={view.zoom >= MAX} onPress={() => change(0, 0, 1.25)} />
         </View>
         <ErrorText>{error}</ErrorText>

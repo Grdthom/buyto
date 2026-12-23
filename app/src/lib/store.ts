@@ -14,7 +14,7 @@ type State = Server & {
   code: string | null; link: Invite | null;
   notice: { text: string; undo?: () => void } | null;
 };
-type ListInput = Pick<List, 'name' | 'icon' | 'color' | 'is_private'>;
+type ListInput = Pick<List, 'name' | 'icon' | 'color' | 'is_private' | 'photo'>;
 
 const EMPTY: Server = { lists: [], members: [], items: [], people: [], account: null, pending_invites: [], invites: [] };
 const CACHE = 'buyto-cache-v1';
@@ -51,12 +51,28 @@ const persist = () => {
 /** Erreur passagère (réseau, serveur, session à renouveler) : on garde et on réessaie. */
 const transient = (status: number) => !status || status >= 500 || status === 401 || status === 408 || status === 429;
 
+type Pictured = { id: string; photo?: string | null; photo_at?: string | null };
+/** Les images déjà reçues sont gardées : on ne télécharge que les nouvelles. */
+async function withPhotos<T extends Pictured>(table: 'profiles' | 'lists', rows: T[], before: Pictured[]): Promise<T[]> {
+  const known = new Map(before.map((x) => [x.id, x]));
+  const changed = rows.filter((x) => x.photo_at && known.get(x.id)?.photo_at !== x.photo_at).map((x) => x.id);
+  const f = changed.length ? await supabase.from(table).select('id,photo').in('id', changed) : { data: [] };
+  const fresh = new Map((f.data ?? []).map((x) => [x.id, x.photo as string | null]));
+  return rows.map((x) => {
+    const old = known.get(x.id);
+    if (!x.photo_at) return { ...x, photo: null };
+    if (fresh.has(x.id)) return { ...x, photo: fresh.get(x.id) };
+    // Téléchargement raté : on garde l'ancienne image et on réessaiera.
+    return { ...x, photo: old?.photo ?? null, photo_at: old?.photo_at ?? null };
+  });
+}
+
 export async function refresh() {
   if (!state.me) return;
   const mine = ++seq;
   const since = new Date(Date.now() - KEEP).toISOString();
   const [l, m, i, p, a, w, v] = await Promise.all([
-    supabase.from('lists').select('id,owner_id,name,icon,color,is_private,created_at').order('created_at'),
+    supabase.from('lists').select('id,owner_id,name,icon,color,is_private,created_at,photo_at').order('created_at'),
     supabase.from('list_members').select('list_id,user_id').order('created_at'),
     supabase.from('items').select('*').or(`bought.eq.false,bought_at.gt.${since}`).order('created_at', { ascending: false }),
     supabase.from('profiles').select('id,name,color,photo_at'),
@@ -66,20 +82,9 @@ export async function refresh() {
   ]);
   if (mine !== seq) return; // Une réponse plus récente existe.
   if (l.error || m.error || i.error || p.error || a.error || w.error || v.error) return set({ offline: true });
-  // Les photos déjà reçues sont gardées : on ne télécharge que les nouvelles.
-  const known = new Map(server.people.map((x) => [x.id, x]));
-  const changed = p.data.filter((x) => x.photo_at && known.get(x.id)?.photo_at !== x.photo_at).map((x) => x.id);
-  const f = changed.length ? await supabase.from('profiles').select('id,photo').in('id', changed) : { data: [], error: null };
+  const [people, lists] = await Promise.all([withPhotos('profiles', p.data, server.people), withPhotos('lists', l.data, server.lists)]);
   if (mine !== seq) return;
-  const fresh = new Map((f.data ?? []).map((x) => [x.id, x.photo as string | null]));
-  const people: Profile[] = p.data.map((x) => {
-    const old = known.get(x.id);
-    if (!x.photo_at) return { ...x, photo: null };
-    if (fresh.has(x.id)) return { ...x, photo: fresh.get(x.id) };
-    // Téléchargement raté : on garde l'ancienne photo et on réessaiera.
-    return { ...x, photo: old?.photo ?? null, photo_at: old?.photo_at ?? null };
-  });
-  server = { lists: l.data, members: m.data, items: i.data, people, account: a.data[0] ?? null, pending_invites: w.data, invites: v.data as Invite[] };
+  server = { lists, members: m.data, items: i.data, people, account: a.data[0] ?? null, pending_invites: w.data, invites: v.data as Invite[] };
   set({ offline: false, hasProfile: p.data.some((x) => x.id === state.me) });
   persist();
   await preview();

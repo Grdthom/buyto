@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { deleteList, leaveList, saveList, say, useStore } from '../lib/store';
+import { cutPhoto, pickPhoto, type Picture, type Square } from '../lib/photo';
 import type { List } from '../lib/types';
+import { Cropper } from './Cropper';
 import { Avatar, Btn, Choice, COLORS, ErrorText, Field, Icon, KINDS, Label, s, Sheet, T, useTheme } from './ui';
 
 export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () => void; onDone: (id: string | null) => void }) {
@@ -13,6 +15,17 @@ export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () 
   const [color, setColor] = useState(list?.color ?? Object.keys(COLORS)[st.lists.length % 6]);
   const asked = st.pending_invites.filter((x) => x.list_id === list?.id).map((x) => x.user_id);
   const [who, setWho] = useState(() => [...st.members.filter((m) => m.list_id === list?.id && m.user_id !== st.me).map((m) => m.user_id), ...asked]);
+  const [photo, setPhoto] = useState(list?.photo ?? null);
+  const [changed, setChanged] = useState(false);
+  const [picture, setPicture] = useState<Picture | null>(null);
+  const [photoErr, setPhotoErr] = useState<string | null>(null);
+  async function image(work: () => Promise<void>) {
+    setBusy(true); setPhotoErr(null);
+    try { await work(); } catch { setPhotoErr('Cette image n’a pas pu être lue. Essayez-en une autre.'); }
+    setBusy(false);
+  }
+  const choose = () => image(async () => setPicture(await pickPhoto()));
+  const frame = (sq: Square) => image(async () => { setPhoto(await cutPhoto(picture!, sq)); setChanged(true); setPicture(null); });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
@@ -21,7 +34,7 @@ export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () 
   async function save() {
     if (!name.trim()) return setErr('Donnez un nom à la rubrique.');
     setBusy(true);
-    const r = await saveList({ name: name.trim(), icon, color, is_private: priv }, who, list?.id);
+    const r = await saveList({ name: name.trim(), icon, color, is_private: priv, ...(changed && { photo }) }, who, list?.id);
     setBusy(false);
     if ('error' in r) setErr(r.error); else onDone(r.id);
   }
@@ -53,6 +66,15 @@ export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () 
       {!priv && known.length > 0 && <View style={[s.wrap, { marginTop: 10 }]}>{known.map((p) => <Choice key={p.id} on={who.includes(p.id)} onPress={() => setWho(who.includes(p.id) ? who.filter((x) => x !== p.id) : [...who, p.id])}><Avatar p={p} /><T>{p.name}{asked.includes(p.id) ? ' (en attente)' : ''}</T></Choice>)}</View>}
       <Label>Type d’achats</Label>
       <View style={s.wrap}>{Object.entries(KINDS).map(([k, v]) => <Choice key={k} on={icon === k} onPress={() => setIcon(k)}><Icon name={k} color={t.ink} size={20} /><T>{v.label}</T></Choice>)}</View>
+      <Label>Image (facultatif)</Label>
+      <T size={15} color={t.dim}>Un logo de magasin ou la photo de votre choix, à la place du dessin sur le sac.</T>
+      <View style={[s.wrap, { marginTop: 10, alignItems: 'center', gap: 12 }]}>
+        {photo && <Image source={{ uri: photo }} accessibilityLabel="Image de la rubrique" resizeMode="contain" style={{ width: 72, height: 72, borderRadius: 16, backgroundColor: '#fff', borderWidth: 1, borderColor: t.line }} />}
+        <Btn kind="plain" label={photo ? 'Changer d’image' : 'Ajouter une image'} disabled={busy} onPress={choose} />
+        {photo && <Btn kind="plain" label="Retirer l’image" disabled={busy} onPress={() => { setPhoto(null); setChanged(true); }} />}
+      </View>
+      <ErrorText>{photoErr}</ErrorText>
+      {picture && <Cropper logo picture={picture} busy={busy} error={photoErr} onCancel={() => { setPicture(null); setPhotoErr(null); }} onDone={frame} />}
       <Label>Couleur</Label>
       <View style={s.wrap}>{Object.entries(COLORS).map(([c, n]) => <Pressable key={c} accessibilityRole="button" accessibilityLabel={n} aria-pressed={c === color} onPress={() => setColor(c)} style={{ padding: 3, borderRadius: 16, borderWidth: 3, borderColor: c === color ? t.ink : 'transparent' }}><View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: c }} /></Pressable>)}</View>
       <ErrorText>{err}</ErrorText>
