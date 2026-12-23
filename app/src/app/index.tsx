@@ -52,7 +52,7 @@ export default function Home() {
   const st = useStore(), t = useTheme(), inset = useSafeAreaInsets(), { width } = useWindowDimensions();
   const [filter, setFilter] = useState<Filter>('all'), [sheet, setSheet] = useState<'new' | 'join' | 'me' | null>(null), [pull, setPull] = useState(false);
   const inner = Math.min(width, 820) - 36, cols = Math.max(2, Math.floor((inner + 16) / 176)), w = Math.floor((inner - 16 * (cols - 1)) / cols);
-  const n = st.items.filter((i) => !i.bought).length;
+  const left = st.items.filter((i) => !i.bought), urgent = left.filter((i) => i.priority).length;
   const mine = st.people.find((p) => p.id === st.me);
   const lists = st.lists.filter((l) => filter === 'all' || (filter === 'private') === l.is_private);
   return (
@@ -64,7 +64,7 @@ export default function Home() {
           <View style={b.inner}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
               <Image source={require('../../assets/logo.png')} accessibilityLabel="buyto" style={{ width: 110, height: 110 }} />
-              <T role="header" size={31} w={600} color={INK} style={{ flex: 1 }}>{n ? `${n} article${n > 1 ? 's' : ''} à acheter` : 'Rien à acheter'}</T>
+              <T role="header" size={31} w={600} color={INK} style={{ flex: 1 }}>{urgent ? `${urgent} article${urgent > 1 ? 's' : ''} urgent${urgent > 1 ? 's' : ''}` : left.length ? 'Rien d’urgent' : 'Rien à acheter'}</T>
               <Pressable accessibilityRole="button" accessibilityLabel="Mon compte" onPress={() => setSheet('me')} hitSlop={6} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
                 {mine?.photo ? <Avatar p={mine} size={46} /> : <Icon name="user" color={INK} />}
               </Pressable>
