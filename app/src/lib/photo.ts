@@ -2,7 +2,10 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 
+// Côté enregistré : petit pour le profil, grand pour une rubrique dont l'image couvre tout un bandeau.
 const SIZE = 256, WORK = 1600;
+export const LIST_SIZE = 720;
+const LIMIT = 290000; // le serveur refuse au-delà de 300 000 caractères
 
 export type Picture = { uri: string; width: number; height: number };
 export type Square = { x: number; y: number; side: number };
@@ -40,17 +43,25 @@ function onWhite(uri: string): Promise<string> {
 }
 
 /** Découpe le carré choisi et rend une photo légère, sans le lieu ni la date de la prise de vue. */
-export async function cutPhoto(p: Picture, sq: Square): Promise<string> {
+export async function cutPhoto(p: Picture, sq: Square, size = SIZE): Promise<string> {
   // Le carré peut dépasser d'une image large ou haute (logo montré en entier) : on ne garde que ce qu'elle couvre.
   const span = (from: number, max: number) => {
     const start = Math.min(Math.max(0, Math.round(from)), max - 1);
     return { start, length: Math.max(1, Math.min(Math.round(from + sq.side), max) - start) };
   };
   const x = span(sq.x, p.width), y = span(sq.y, p.height);
+  // Jamais agrandie au-delà de ce que la photo d'origine contient.
+  const side = Math.max(SIZE, Math.min(size, Math.max(x.length, y.length)));
   const small = await ImageManipulator.manipulate(p.uri)
     .crop({ originX: x.start, originY: y.start, width: x.length, height: y.length })
-    .resize(x.length >= y.length ? { width: SIZE } : { height: SIZE })
+    .resize(x.length >= y.length ? { width: side } : { height: side })
     .renderAsync();
-  const out = await small.saveAsync({ format: SaveFormat.JPEG, compress: 0.75, base64: true });
-  return `data:image/jpeg;base64,${out.base64}`;
+  let data = '';
+  // Une image très détaillée est un peu plus compressée pour rester sous la limite.
+  for (const compress of [0.75, 0.55, 0.35]) {
+    const out = await small.saveAsync({ format: SaveFormat.JPEG, compress, base64: true });
+    data = `data:image/jpeg;base64,${out.base64}`;
+    if (data.length <= LIMIT) break;
+  }
+  return data;
 }

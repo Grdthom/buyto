@@ -1,8 +1,9 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InviteSheet } from '../../components/InviteSheet';
+import { PhotoHeader } from '../../components/Rubriques';
 import { ItemSheet } from '../../components/ItemSheet';
 import { ListSheet } from '../../components/ListSheet';
 import { Avatar, BRAND, Btn, Icon, IconBtn, INK, isLight, onColor, s, T, useTheme } from '../../components/ui';
@@ -14,13 +15,13 @@ const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function ListScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const st = useStore(), t = useTheme(), inset = useSafeAreaInsets();
+  const st = useStore(), t = useTheme(), inset = useSafeAreaInsets(), { width, height } = useWindowDimensions();
   const [all, setAll] = useState(false), [adding, setAdding] = useState(false);
   const [edit, setEdit] = useState<string | null>(null), [settings, setSettings] = useState(false), [inviting, setInviting] = useState(false);
   const list = st.lists.find((l) => l.id === id);
   if (!list) return <View style={{ flex: 1, padding: 24, paddingTop: inset.top + 24, gap: 16, backgroundColor: t.bg }}><T size={20}>Cette rubrique n’est plus disponible.</T><Btn label="Retour aux rubriques" onPress={back} /></View>;
 
-  const on = onColor(list.color), mark = isLight(list.color) ? '#6b7a70' : list.color; // une case cochée claire serait invisible
+  const on = list.photo ? '#fff' : onColor(list.color), mark = isLight(list.color) ? '#6b7a70' : list.color; // une case cochée claire serait invisible
   const items = st.items.filter((i) => i.list_id === id), todo = toBuy(items), done = recent(items);
   const person = (u: string | null) => st.people.find((p) => p.id === u);
   const nameOf = (u: string | null) => (u === st.me ? 'moi' : person(u)?.name);
@@ -56,15 +57,15 @@ export default function ListScreen() {
   return (
     <>
       <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{ backgroundColor: t.bg }} contentContainerStyle={{ paddingBottom: inset.bottom + 100 }}>
-        <View style={{ position: 'absolute', top: -800, left: 0, right: 0, height: 800, backgroundColor: list.color }} />
-        <View style={{ backgroundColor: list.color, paddingTop: inset.top + 8, paddingBottom: 20 }}><View style={c.inner}>
+        <View style={{ position: 'absolute', top: -800, left: 0, right: 0, height: 800, backgroundColor: list.photo ? '#2b2b2b' : list.color }} />
+        <View style={[{ backgroundColor: list.color, paddingTop: inset.top + 8, paddingBottom: 20 }, !!list.photo && { minHeight: inset.top + Math.round(Math.min(width * 1.08, height * 0.52, 460)) }]}>
+          {list.photo && <PhotoHeader uri={list.photo} />}
+          <View style={[c.inner, !!list.photo && { flex: 1 }]}>
           <View style={[s.row, { justifyContent: 'space-between', marginHorizontal: -10 }]}><IconBtn name="back" label="Retour aux rubriques" color={on} onPress={back} /><IconBtn name="edit" label="Réglages de la rubrique" color={on} onPress={() => setSettings(true)} /></View>
-          <View style={[s.row, { gap: 12 }]}>
-            {list.photo && <Image source={{ uri: list.photo }} resizeMode="contain" style={{ width: 56, height: 56, borderRadius: 14, backgroundColor: '#fff' }} />}
-            <T role="header" size={38} w={600} color={on} style={{ flex: 1 }}>{list.name}</T>
-          </View>
+          {list.photo && <View style={{ flex: 1 }} />}
+          <T role="header" size={list.photo ? (width < 360 ? 26 : 31) : 38} w={600} color={on}>{list.name}</T>
           <View style={[s.wrap, { marginTop: 12, alignItems: 'center' }]}>
-            <View style={[c.pill, isLight(list.color) && { backgroundColor: '#0000001a' }]}>{list.is_private ? <Icon name="lock" color={on} size={20} /> : <View style={{ flexDirection: 'row' }}>{people.slice(0, 5).map((p, i) => <Avatar key={p.id} p={p} first={!i} />)}</View>}
+            <View style={[c.pill, isLight(list.color) && { backgroundColor: '#0000001a' }, !!list.photo && { backgroundColor: '#00000073' }]}>{list.is_private ? <Icon name="lock" color={on} size={20} /> : <View style={{ flexDirection: 'row' }}>{people.slice(0, 5).map((p, i) => <Avatar key={p.id} p={p} first={!i} />)}</View>}
               <T color={on} style={{ flexShrink: 1 }}>{list.is_private ? 'Visible par vous seul' : others.length ? `Avec ${others.map((p) => p.name).join(', ')}` : 'Vous seul pour l’instant'}</T></View>
             {!list.is_private && list.owner_id === st.me && <Pressable accessibilityRole="button" onPress={() => setInviting(true)} style={[c.pill, { backgroundColor: '#fff' }]}><Icon name="plus" color={INK} size={20} /><T w={600} color={INK}>Inviter</T></Pressable>}
           </View>

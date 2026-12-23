@@ -14,7 +14,7 @@ select pg_temp.be(:'A'); insert into profiles(name) values ('Alice');
 insert into lists(id,name,photo) values (:'L','Courses','data:image/jpeg;base64,AAAA');
 select pg_temp.ok((select photo_at is not null from lists), 'image posée à la création');
 select pg_temp.denied('update lists set photo=''data:text/html;base64,AAAA''', 'autre format refusé');
-select pg_temp.denied('update lists set photo=''data:image/jpeg;base64,''||repeat(''A'',90000)', 'trop lourde refusée');
+select pg_temp.denied('update lists set photo=''data:image/jpeg;base64,''||repeat(''A'',310000)', 'trop lourde refusée');
 select pg_temp.denied('update lists set photo_at=now()', 'date non modifiable');
 select create_invite(:'L') as code \gset
 select pg_temp.be(:'B');

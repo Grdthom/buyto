@@ -45,13 +45,39 @@ function Press({ width, onPress, children }: { width: number; onPress: () => voi
   );
 }
 
-/** La photo couvre le haut de la carte ; un logo très allongé est montré en entier pour ne pas être coupé. */
-function Cover({ list, height }: { list: List; height: number }) {
+/** Vrai pour un logo très allongé, à montrer en entier. */
+function useWhole(uri?: string | null) {
   const [whole, setWhole] = useState(false);
   useEffect(() => {
     setWhole(false);
-    if (list.photo) Image.getSize(list.photo, (w, h) => setWhole(w / h > 1.6 || h / w > 1.6), () => {});
-  }, [list.photo]);
+    if (uri) Image.getSize(uri, (w, h) => setWhole(w / h > 1.6 || h / w > 1.6), () => {});
+  }, [uri]);
+  return whole;
+}
+
+/** Dans la rubrique, la photo remplit tout le bandeau ; un voile sombre garde le texte lisible. */
+export function PhotoHeader({ uri }: { uri: string }) {
+  const whole = useWhole(uri), id = 'v' + useId().replace(/[^a-zA-Z0-9]/g, '');
+  return (
+    <View aria-hidden style={[StyleSheet.absoluteFill, { overflow: 'hidden', backgroundColor: '#fff', pointerEvents: 'none' }]}>
+      <Image source={{ uri }} resizeMode={whole ? 'contain' : 'cover'} style={{ width: '100%', height: '100%' }} />
+      <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none" style={StyleSheet.absoluteFill}>
+        <Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#000" stopOpacity={0.5} />
+          <Stop offset="0.22" stopColor="#000" stopOpacity={0} />
+          <Stop offset="0.58" stopColor="#000" stopOpacity={0.05} />
+          <Stop offset="0.76" stopColor="#000" stopOpacity={0.6} />
+          <Stop offset="1" stopColor="#000" stopOpacity={0.82} />
+        </LinearGradient></Defs>
+        <Rect width="100" height="100" fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
+}
+
+/** La photo couvre le haut de la carte ; un logo très allongé est montré en entier pour ne pas être coupé. */
+function Cover({ list, height }: { list: List; height: number }) {
+  const whole = useWhole(list.photo);
   if (list.photo) return <Image source={{ uri: list.photo }} resizeMode={whole ? 'contain' : 'cover'} style={{ width: '100%', height, backgroundColor: '#fff' }} />;
   const on = onColor(list.color);
   return (

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import { deleteList, leaveList, saveList, say, useStore } from '../lib/store';
-import { cutPhoto, pickPhoto, type Picture, type Square } from '../lib/photo';
+import { cutPhoto, LIST_SIZE, pickPhoto, type Picture, type Square } from '../lib/photo';
 import type { List } from '../lib/types';
 import { Cropper } from './Cropper';
 import { InviteSheet } from './InviteSheet';
@@ -26,7 +26,7 @@ export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () 
     setBusy(false);
   }
   const choose = () => image(async () => setPicture(await pickPhoto()));
-  const frame = (sq: Square) => image(async () => { setPhoto(await cutPhoto(picture!, sq)); setChanged(true); setPicture(null); });
+  const frame = (sq: Square) => image(async () => { setPhoto(await cutPhoto(picture!, sq, LIST_SIZE)); setChanged(true); setPicture(null); });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
