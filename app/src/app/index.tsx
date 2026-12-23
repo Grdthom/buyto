@@ -4,7 +4,7 @@ import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDime
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AccountSheet } from '../components/AccountSheet';
 import { ListSheet } from '../components/ListSheet';
-import { Avatar, BRAND, Btn, ErrorText, Field, Icon, INK, Sheet, T, useTheme } from '../components/ui';
+import { Avatar, BRAND, Btn, ErrorText, Field, Icon, INK, Sheet, T, useTheme, isLight, onColor } from '../components/ui';
 import { join, refresh, useStore } from '../lib/store';
 import type { List } from '../lib/types';
 
@@ -14,18 +14,19 @@ const open = (id: string) => router.push({ pathname: '/liste/[id]', params: { id
 function Bag({ l, width }: { l: List; width: number }) {
   const st = useStore();
   const left = st.items.filter((i) => i.list_id === l.id && !i.bought), urgent = left.filter((i) => i.priority).length;
+  const on = onColor(l.color);
   const people = st.members.filter((m) => m.list_id === l.id).map((m) => st.people.find((p) => p.id === m.user_id)).filter((p) => !!p);
   return (
     <Pressable accessibilityRole="button" onPress={() => open(l.id)} style={({ pressed }) => [{ width, marginTop: 14 }, pressed && { transform: [{ scale: 0.97 }] }]}>
       <View style={[b.handle, { borderColor: l.color }]} />
-      <View style={[b.bag, { backgroundColor: l.color }]}>
-        {l.is_private && <View style={b.flap}><Icon name="lock" color="#fff" /></View>}
-        {l.photo ? <Image source={{ uri: l.photo }} resizeMode="contain" style={b.photo} /> : <Icon name={l.icon} color="#fff" size={34} />}
+      <View style={[b.bag, { backgroundColor: l.color }, isLight(l.color) && b.outline]}>
+        {l.is_private && <View style={[b.flap, isLight(l.color) && { backgroundColor: '#0000001a' }]}><Icon name="lock" color={on} /></View>}
+        {l.photo ? <Image source={{ uri: l.photo }} resizeMode="contain" style={b.photo} /> : <Icon name={l.icon} color={on} size={34} />}
         <View style={{ flex: 1, minHeight: 8 }} />
-        <T w={600} size={21} color="#fff" lines={2}>{l.name}</T>
-        <T size={15} color="#fff">{left.length ? `${left.length} à acheter` : 'Rien à acheter'}</T>
-        {urgent > 0 && <T size={15} color="#fff">{`dont ${urgent} prioritaire${urgent > 1 ? 's' : ''}`}</T>}
-        <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 30, marginTop: 6 }}>{l.is_private ? <T size={15} color="#fff">Vous seul</T> : people.slice(0, 5).map((p, i) => <Avatar key={p.id} p={p} first={!i} />)}</View>
+        <T w={600} size={21} color={on} lines={2}>{l.name}</T>
+        <T size={15} color={on}>{left.length ? `${left.length} à acheter` : 'Rien à acheter'}</T>
+        {urgent > 0 && <T size={15} color={on}>{`dont ${urgent} prioritaire${urgent > 1 ? 's' : ''}`}</T>}
+        <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 30, marginTop: 6 }}>{l.is_private ? <T size={15} color={on}>Vous seul</T> : people.slice(0, 5).map((p, i) => <Avatar key={p.id} p={p} first={!i} />)}</View>
       </View>
     </Pressable>
   );
@@ -99,5 +100,6 @@ const b = StyleSheet.create({
   handle: { alignSelf: 'center', width: '42%', height: 35, borderWidth: 7, borderBottomWidth: 0, borderTopLeftRadius: 40, borderTopRightRadius: 40, marginBottom: -1 },
   photo: { width: 64, height: 64, borderRadius: 14, backgroundColor: '#fff' },
   bag: { minHeight: 190, padding: 15, borderRadius: 6, borderBottomLeftRadius: 18, borderBottomRightRadius: 18, overflow: 'hidden' },
+  outline: { borderWidth: 1, borderColor: '#0000002e' },
   flap: { height: 40, margin: -15, marginBottom: 12, backgroundColor: '#0004', alignItems: 'center', justifyContent: 'center' },
 });

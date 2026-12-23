@@ -5,7 +5,7 @@ import { cutPhoto, pickPhoto, type Picture, type Square } from '../lib/photo';
 import type { List } from '../lib/types';
 import { Cropper } from './Cropper';
 import { InviteSheet } from './InviteSheet';
-import { Avatar, Btn, Choice, COLORS, ErrorText, Field, Icon, KINDS, Label, s, Sheet, T, useTheme, INK } from './ui';
+import { Avatar, Btn, Choice, COLORS, ErrorText, Field, Icon, KINDS, Label, s, Sheet, T, useTheme, INK, isLight } from './ui';
 
 export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () => void; onDone: (id: string | null) => void }) {
   const st = useStore(), t = useTheme();
@@ -13,7 +13,7 @@ export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () 
   const [name, setName] = useState(list?.name ?? '');
   const [priv, setPriv] = useState(list?.is_private ?? false);
   const [icon, setIcon] = useState(list?.icon ?? 'panier');
-  const [color, setColor] = useState(list?.color ?? Object.keys(COLORS)[st.lists.length % 6]);
+  const [color, setColor] = useState(list?.color ?? Object.keys(COLORS)[st.lists.length % 6] /* les teintes neutres ne sont pas attribuées d'office */);
   const asked = st.pending_invites.filter((x) => x.list_id === list?.id).map((x) => x.user_id);
   const [who, setWho] = useState(() => [...st.members.filter((m) => m.list_id === list?.id && m.user_id !== st.me).map((m) => m.user_id), ...asked]);
   const [photo, setPhoto] = useState(list?.photo ?? null);
@@ -88,7 +88,7 @@ export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () 
       <ErrorText>{photoErr}</ErrorText>
       {picture && <Cropper logo picture={picture} busy={busy} error={photoErr} onCancel={() => { setPicture(null); setPhotoErr(null); }} onDone={frame} />}
       <Label>Couleur</Label>
-      <View style={s.wrap}>{Object.entries(COLORS).map(([c, n]) => <Pressable key={c} accessibilityRole="button" accessibilityLabel={n} aria-pressed={c === color} onPress={() => setColor(c)} style={{ padding: 3, borderRadius: 16, borderWidth: 3, borderColor: c === color ? t.ink : 'transparent' }}><View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: c }} /></Pressable>)}</View>
+      <View style={s.wrap}>{Object.entries(COLORS).map(([c, n]) => <Pressable key={c} accessibilityRole="button" accessibilityLabel={n} aria-pressed={c === color} onPress={() => setColor(c)} style={{ padding: 3, borderRadius: 16, borderWidth: 3, borderColor: c === color ? t.ink : 'transparent' }}><View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: c, borderWidth: isLight(c) ? 1 : 0, borderColor: '#0000003d' }} /></Pressable>)}</View>
       {priv && <ErrorText>{err}</ErrorText>}
       <View style={[s.row, { justifyContent: 'space-between', marginTop: 24 }]}>
         {list ? <Btn kind="danger" disabled={busy} label={sure ? 'Confirmer' : 'Supprimer'} onPress={remove} /> : <Btn kind="plain" label="Annuler" onPress={onClose} />}

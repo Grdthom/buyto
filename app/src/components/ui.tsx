@@ -5,7 +5,11 @@ import Svg, { Path } from 'react-native-svg';
 import type { Profile } from '../lib/types';
 
 export const BRAND = '#48c203', INK = '#02290c', RED = '#cf3526';
-export const COLORS: Record<string, string> = { '#23791a': 'Vert', '#cf3526': 'Rouge', '#1c69b0': 'Bleu', '#7a2f6b': 'Prune', '#0f6b70': 'Pétrole', '#a84c0c': 'Orange' };
+export const COLORS: Record<string, string> = { '#23791a': 'Vert', '#cf3526': 'Rouge', '#1c69b0': 'Bleu', '#7a2f6b': 'Prune', '#0f6b70': 'Pétrole', '#a84c0c': 'Orange', '#e9dcc3': 'Beige', '#d9dde0': 'Gris clair' };
+const LIGHT = ['#e9dcc3', '#d9dde0'];
+export const isLight = (c: string) => LIGHT.includes(c);
+/** Couleur du texte posé sur une rubrique : foncé sur les teintes claires. */
+export const onColor = (c: string) => (isLight(c) ? '#02290c' : '#fff');
 export const KINDS: Record<string, { label: string; ideas: string[] }> = {
   panier: { label: 'Alimentation', ideas: ['Lait', 'Pain', 'Œufs', 'Beurre', 'Pâtes', 'Tomates', 'Café', 'Yaourts'] },
   sante: { label: 'Pharmacie', ideas: ['Pansements', 'Dentifrice', 'Crème solaire', 'Sérum physiologique'] },

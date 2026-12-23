@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { oldEnough, readDate, typeDate } from '../lib/logic';
 import { saveAccount, signIn, useStore } from '../lib/store';
 import { PrivacyText } from './PrivacyText';
-import { BRAND, COLORS, ErrorText, Field, INK, Sheet, T } from './ui';
+import { BRAND, COLORS, ErrorText, Field, INK, isLight, Sheet, T } from './ui';
 
 const field = { backgroundColor: '#fff', borderColor: INK, color: INK } as const;
 const hint = '#4d6455';
@@ -49,7 +49,7 @@ function Form({ title, intro, button, footer }: { title: string; intro: string; 
     if (needsLogin && !/^\S+@\S+\.\S+$/.test(email.trim())) return setErr('Indiquez une adresse e-mail valable.');
     if (needsLogin && password.length < 8) return setErr('Choisissez un mot de passe d’au moins 8 caractères.');
     setBusy(true); setErr(null);
-    const colors = Object.keys(COLORS);
+    const colors = Object.keys(COLORS).filter((c) => !isLight(c)); // initiale en blanc : teintes foncées seulement
     const e = await saveAccount({ first: first.trim(), last: last.trim(), birth: date, email: email.trim().toLowerCase(), password }, colors[Math.floor(Math.random() * colors.length)]);
     setBusy(false); setErr(e);
   }

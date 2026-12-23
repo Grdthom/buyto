@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InviteSheet } from '../../components/InviteSheet';
 import { ItemSheet } from '../../components/ItemSheet';
 import { ListSheet } from '../../components/ListSheet';
-import { Avatar, BRAND, Btn, Icon, IconBtn, INK, s, T, useTheme } from '../../components/ui';
+import { Avatar, BRAND, Btn, Icon, IconBtn, INK, isLight, onColor, s, T, useTheme } from '../../components/ui';
 import { norm, recent, toBuy, when } from '../../lib/logic';
 import { editItem, say, useStore } from '../../lib/store';
 import type { Item } from '../../lib/types';
@@ -20,6 +20,7 @@ export default function ListScreen() {
   const list = st.lists.find((l) => l.id === id);
   if (!list) return <View style={{ flex: 1, padding: 24, paddingTop: inset.top + 24, gap: 16, backgroundColor: t.bg }}><T size={20}>Cette rubrique n’est plus disponible.</T><Btn label="Retour aux rubriques" onPress={back} /></View>;
 
+  const on = onColor(list.color), mark = isLight(list.color) ? '#6b7a70' : list.color; // une case cochée claire serait invisible
   const items = st.items.filter((i) => i.list_id === id), todo = toBuy(items), done = recent(items);
   const person = (u: string | null) => st.people.find((p) => p.id === u);
   const nameOf = (u: string | null) => (u === st.me ? 'moi' : person(u)?.name);
@@ -38,7 +39,7 @@ export default function ListScreen() {
     return (
       <View key={i.id} style={[c.item, { borderColor: t.line }]}>
         <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: i.bought }} aria-checked={i.bought} accessibilityLabel={i.title} onPress={() => toggle(i)} style={c.check}>
-          <View style={[c.box, { borderColor: i.bought ? list.color : t.dim }, i.bought && { backgroundColor: list.color }]}>{i.bought && <Icon name="ok" color="#fff" size={19} width={3.5} />}</View>
+          <View style={[c.box, { borderColor: i.bought ? mark : t.dim }, i.bought && { backgroundColor: mark }]}>{i.bought && <Icon name="ok" color="#fff" size={19} width={3.5} />}</View>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={`Modifier ${i.title}`} onPress={() => setEdit(i.id)} style={{ flex: 1, paddingVertical: 9 }}>
           {i.priority && !i.bought && <View style={[s.row, { gap: 5 }]}><Icon name="flag" size={16} color={t.danger} fill={t.danger} /><T size={15} w={500} color={t.danger}>Prioritaire</T></View>}
@@ -57,14 +58,14 @@ export default function ListScreen() {
       <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={{ backgroundColor: t.bg }} contentContainerStyle={{ paddingBottom: inset.bottom + 100 }}>
         <View style={{ position: 'absolute', top: -800, left: 0, right: 0, height: 800, backgroundColor: list.color }} />
         <View style={{ backgroundColor: list.color, paddingTop: inset.top + 8, paddingBottom: 20 }}><View style={c.inner}>
-          <View style={[s.row, { justifyContent: 'space-between', marginHorizontal: -10 }]}><IconBtn name="back" label="Retour aux rubriques" color="#fff" onPress={back} /><IconBtn name="edit" label="Réglages de la rubrique" color="#fff" onPress={() => setSettings(true)} /></View>
+          <View style={[s.row, { justifyContent: 'space-between', marginHorizontal: -10 }]}><IconBtn name="back" label="Retour aux rubriques" color={on} onPress={back} /><IconBtn name="edit" label="Réglages de la rubrique" color={on} onPress={() => setSettings(true)} /></View>
           <View style={[s.row, { gap: 12 }]}>
             {list.photo && <Image source={{ uri: list.photo }} resizeMode="contain" style={{ width: 56, height: 56, borderRadius: 14, backgroundColor: '#fff' }} />}
-            <T role="header" size={38} w={600} color="#fff" style={{ flex: 1 }}>{list.name}</T>
+            <T role="header" size={38} w={600} color={on} style={{ flex: 1 }}>{list.name}</T>
           </View>
           <View style={[s.wrap, { marginTop: 12, alignItems: 'center' }]}>
-            <View style={c.pill}>{list.is_private ? <Icon name="lock" color="#fff" size={20} /> : <View style={{ flexDirection: 'row' }}>{people.slice(0, 5).map((p, i) => <Avatar key={p.id} p={p} first={!i} />)}</View>}
-              <T color="#fff" style={{ flexShrink: 1 }}>{list.is_private ? 'Visible par vous seul' : others.length ? `Avec ${others.map((p) => p.name).join(', ')}` : 'Vous seul pour l’instant'}</T></View>
+            <View style={[c.pill, isLight(list.color) && { backgroundColor: '#0000001a' }]}>{list.is_private ? <Icon name="lock" color={on} size={20} /> : <View style={{ flexDirection: 'row' }}>{people.slice(0, 5).map((p, i) => <Avatar key={p.id} p={p} first={!i} />)}</View>}
+              <T color={on} style={{ flexShrink: 1 }}>{list.is_private ? 'Visible par vous seul' : others.length ? `Avec ${others.map((p) => p.name).join(', ')}` : 'Vous seul pour l’instant'}</T></View>
             {!list.is_private && list.owner_id === st.me && <Pressable accessibilityRole="button" onPress={() => setInviting(true)} style={[c.pill, { backgroundColor: '#fff' }]}><Icon name="plus" color={INK} size={20} /><T w={600} color={INK}>Inviter</T></Pressable>}
           </View>
         </View></View>
