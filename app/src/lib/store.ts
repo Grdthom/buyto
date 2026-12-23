@@ -5,9 +5,9 @@ import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import { KEEP } from './logic';
 import { configured, supabase } from './supabase';
-import type { Account, Invite, Item, ItemEdit, Pending, List, Member, Op, Profile } from './types';
+import type { Account, Invite, Item, ItemEdit, Pending, Regular, List, Member, Op, Profile } from './types';
 
-type Server = { lists: List[]; members: Member[]; items: Item[]; people: Profile[]; account: Account | null; pending_invites: Pending[]; invites: Invite[] };
+type Server = { lists: List[]; members: Member[]; items: Item[]; people: Profile[]; account: Account | null; pending_invites: Pending[]; invites: Invite[]; regulars: Regular[] };
 type State = Server & {
   ready: boolean; me: string | null; email: string | null; hasProfile: boolean; offline: boolean; pending: number;
   /** Code reçu par lien, et l'invitation correspondante une fois connecté. */
@@ -16,7 +16,7 @@ type State = Server & {
 };
 type ListInput = Pick<List, 'name' | 'icon' | 'color' | 'is_private' | 'photo'>;
 
-const EMPTY: Server = { lists: [], members: [], items: [], people: [], account: null, pending_invites: [], invites: [] };
+const EMPTY: Server = { lists: [], members: [], items: [], people: [], account: null, pending_invites: [], invites: [], regulars: [] };
 const CACHE = 'buyto-cache-v1';
 const LINK = 'buyto-invitation';
 const NET = 'Pas de connexion. Réessayez dans un instant.';
@@ -71,7 +71,7 @@ export async function refresh() {
   if (!state.me) return;
   const mine = ++seq;
   const since = new Date(Date.now() - KEEP).toISOString();
-  const [l, m, i, p, a, w, v] = await Promise.all([
+  const [l, m, i, p, a, w, v, g] = await Promise.all([
     supabase.from('lists').select('id,owner_id,name,icon,color,is_private,created_at,photo_at').order('created_at'),
     supabase.from('list_members').select('list_id,user_id').order('created_at'),
     supabase.from('items').select('*').or(`bought.eq.false,bought_at.gt.${since}`).order('created_at', { ascending: false }),
@@ -79,12 +79,13 @@ export async function refresh() {
     supabase.from('accounts').select('first_name,last_name,birth_date'),
     supabase.from('invitations').select('list_id,user_id'),
     supabase.rpc('my_invitations'),
+    supabase.from('regulars').select('list_id,title,qty,note').order('title'),
   ]);
   if (mine !== seq) return; // Une réponse plus récente existe.
-  if (l.error || m.error || i.error || p.error || a.error || w.error || v.error) return set({ offline: true });
+  if (l.error || m.error || i.error || p.error || a.error || w.error || v.error || g.error) return set({ offline: true });
   const [people, lists] = await Promise.all([withPhotos('profiles', p.data, server.people), withPhotos('lists', l.data, server.lists)]);
   if (mine !== seq) return;
-  server = { lists, members: m.data, items: i.data, people, account: a.data[0] ?? null, pending_invites: w.data, invites: v.data as Invite[] };
+  server = { lists, members: m.data, items: i.data, people, account: a.data[0] ?? null, pending_invites: w.data, invites: v.data as Invite[], regulars: g.data };
   set({ offline: false, hasProfile: p.data.some((x) => x.id === state.me) });
   persist();
   await preview();
@@ -152,7 +153,7 @@ function connect() {
   if (connected) return; // Le client se reconnecte seul.
   connected = true;
   const c = supabase.channel('buyto');
-  for (const table of ['lists', 'list_members', 'items', 'invitations']) c.on('postgres_changes', { event: '*', schema: 'public', table }, soon);
+  for (const table of ['lists', 'list_members', 'items', 'invitations', 'regulars']) c.on('postgres_changes', { event: '*', schema: 'public', table }, soon);
   c.subscribe((s) => { live = s === 'SUBSCRIBED'; if (live) soon(); });
 }
 
@@ -234,6 +235,18 @@ export async function setPhoto(photo: string | null): Promise<string | null> {
   const { error } = await supabase.from('profiles').update({ photo }).eq('id', state.me!);
   if (error) return NET;
   await refresh(); return null;
+}
+
+/** Ajoute et retire des articles récurrents d'une rubrique. */
+export async function setRegulars(remove: Regular[], add?: Regular): Promise<string | null> {
+  const same = (a: Regular, b: Regular) => a.list_id === b.list_id && a.title === b.title;
+  server = { ...server, regulars: [...server.regulars.filter((x) => !remove.some((r) => same(x, r))), ...(add ? [add] : [])].sort((a, b) => a.title.localeCompare(b.title, 'fr')) };
+  set();
+  let failed = false;
+  for (const r of remove) failed = !!(await supabase.from('regulars').delete().eq('list_id', r.list_id).eq('title', r.title)).error || failed;
+  if (add && !failed) { const { error } = await supabase.from('regulars').insert(add); failed = !!error && error.code !== '23505'; }
+  await refresh();
+  return failed ? NET : null;
 }
 
 export async function changePassword(password: string): Promise<string | null> {

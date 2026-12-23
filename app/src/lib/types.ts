@@ -3,6 +3,7 @@ export type Account = { first_name: string; last_name: string; birth_date: strin
 export type List = { id: string; owner_id: string; name: string; icon: string; color: string; is_private: boolean; created_at: string; photo?: string | null; photo_at?: string | null };
 export type Invite = { list_id: string; list_name: string; inviter: string; photo: string | null };
 export type Pending = { list_id: string; user_id: string };
+export type Regular = { list_id: string; title: string; qty: string; note: string };
 export type Member = { list_id: string; user_id: string };
 export type Item = {
   id: string; list_id: string; title: string; qty: string; note: string; priority: boolean;

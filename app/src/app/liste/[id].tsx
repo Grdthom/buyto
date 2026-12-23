@@ -6,8 +6,8 @@ import { ItemSheet } from '../../components/ItemSheet';
 import { ListSheet } from '../../components/ListSheet';
 import { Avatar, Btn, Field, Icon, IconBtn, INK, KINDS, PriorityChoice, s, Sheet, T, useTheme } from '../../components/ui';
 import { norm, parse, recent, toBuy, when } from '../../lib/logic';
-import { addItem, editItem, invite, say, useStore } from '../../lib/store';
-import type { Item } from '../../lib/types';
+import { addItem, editItem, invite, say, setRegulars, useStore } from '../../lib/store';
+import type { Item, Regular } from '../../lib/types';
 
 const APP_URL = process.env.EXPO_PUBLIC_APP_URL ?? '';
 const CAN_SHARE = Platform.OS !== 'web' || (typeof navigator !== 'undefined' && 'share' in navigator);
@@ -17,6 +17,7 @@ export default function ListScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const st = useStore(), t = useTheme(), inset = useSafeAreaInsets();
   const [text, setText] = useState(''), [prio, setPrio] = useState(false), [blocked, setBlocked] = useState(false), [all, setAll] = useState(false);
+  const [repeat, setRepeat] = useState<Regular | null>(null), [managing, setManaging] = useState(false);
   const [edit, setEdit] = useState<string | null>(null), [settings, setSettings] = useState(false), [code, setCode] = useState<string | null>(null);
   const list = st.lists.find((l) => l.id === id);
   if (!list) return <View style={{ flex: 1, padding: 24, paddingTop: inset.top + 24, gap: 16, backgroundColor: t.bg }}><T size={20}>Cette rubrique n’est plus disponible.</T><Btn label="Retour aux rubriques" onPress={back} /></View>;
@@ -31,7 +32,21 @@ export default function ListScreen() {
 
   const key = norm(parse(text).title);
   const already = key.length < 3 ? undefined : done.find((i) => (blocked ? norm(i.title) === key : norm(i.title).startsWith(key)));
-  const ideas = (KINDS[list.icon]?.ideas ?? []).filter((x) => ![...todo, ...done].some((i) => norm(i.title) === norm(x)));
+  const ideas = (KINDS[list.icon]?.ideas ?? []).filter((x) => ![...todo, ...done].some((i) => norm(i.title) === norm(x)) && !st.regulars.some((r) => r.list_id === id && norm(r.title) === norm(x)));
+
+  const regulars = st.regulars.filter((r) => r.list_id === id);
+  const toAdd = regulars.filter((r) => !todo.some((i) => norm(i.title) === norm(r.title)));
+  const boughtAlready = (r: Regular) => done.find((i) => norm(i.title) === norm(r.title));
+  const waiting = repeat && toAdd.includes(repeat) ? boughtAlready(repeat) : undefined;
+  function addRegular(r: Regular, force = false) {
+    if (!force && boughtAlready(r)) return setRepeat(r);
+    addItem({ list_id: id, title: r.title, qty: r.qty, note: r.note, priority: false });
+    setRepeat(null);
+    say(`${r.title} est ajouté`);
+  }
+  function dropRegular(r: Regular) {
+    void setRegulars([r]).then((e) => { if (e) say(e); else say(`${r.title} n’est plus récurrent`, () => { void setRegulars([], r); }); });
+  }
 
   function reset() { setText(''); setPrio(false); setBlocked(false); }
   function add(raw: string, force = false) {
@@ -105,6 +120,16 @@ export default function ListScreen() {
           </View>
           <View style={[s.wrap, { marginBottom: 10 }]}><PriorityChoice on={prio} onPress={() => setPrio(!prio)} /></View>
           {already && <View style={[c.hint, { backgroundColor: t.warn }]}><T><T w={600}>{already.title}</T>{` : ${boughtText(already)}.`}</T>{blocked && <View style={{ alignItems: 'flex-start' }}><Btn label="Ajouter quand même" onPress={() => add(text, true)} /></View>}</View>}
+          {(managing ? regulars : toAdd).length > 0 && <View style={{ marginBottom: 12 }}>
+            <View style={[s.row, { justifyContent: 'space-between' }]}>
+              <View style={[s.row, { gap: 7 }]}><Icon name="repeat" color={t.ink} size={20} /><T role="header" size={19} w={600}>Articles récurrents</T></View>
+              <Pressable accessibilityRole="button" onPress={() => setManaging(!managing)} style={{ minHeight: 44, justifyContent: 'center', paddingLeft: 12 }}><T size={15} color={t.dim} style={{ textDecorationLine: 'underline' }}>{managing ? 'Terminé' : 'Modifier'}</T></Pressable>
+            </View>
+            <View style={s.wrap}>{(managing ? regulars : toAdd).map((r) => <Pressable key={r.title} accessibilityRole="button" accessibilityLabel={managing ? `Retirer ${r.title} des récurrents` : `Ajouter ${r.title}`} onPress={() => (managing ? dropRegular(r) : addRegular(r))}
+              style={[c.idea, s.row, { gap: 7, borderWidth: 2, borderColor: managing ? t.danger : list.color }]}>
+              <Icon name={managing ? 'close' : 'plus'} color={managing ? t.danger : t.ink} size={18} width={2.5} /><T w={500}>{r.title}{r.qty !== '1' ? ` · ${r.qty}` : ''}</T></Pressable>)}</View>
+            {!managing && waiting && <View style={[c.hint, { backgroundColor: t.warn, marginTop: 10, marginBottom: 0 }]}><T><T w={600}>{repeat!.title}</T>{` : ${boughtText(waiting)}.`}</T><View style={{ alignItems: 'flex-start' }}><Btn label="Ajouter quand même" onPress={() => addRegular(repeat!, true)} /></View></View>}
+          </View>}
           {ideas.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingBottom: 8 }}>
             {ideas.map((x) => <Pressable key={x} accessibilityRole="button" onPress={() => add(x)} style={[c.idea, { backgroundColor: t.field }]}><T>+ {x}</T></Pressable>)}</ScrollView>}
           {st.offline && <T size={15} color={t.dim} style={{ marginVertical: 6 }}>Hors connexion. Vos modifications seront envoyées au retour du réseau.</T>}
