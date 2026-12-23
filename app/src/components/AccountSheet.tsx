@@ -2,8 +2,9 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { oldEnough, readDate, showDate, typeDate } from '../lib/logic';
-import { pickPhoto } from '../lib/photo';
+import { cutPhoto, pickPhoto, type Picture, type Square } from '../lib/photo';
 import { changePassword, deleteAccount, saveAccount, say, setPhoto, signOut, useStore } from '../lib/store';
+import { Cropper } from './Cropper';
 import { Avatar, Btn, ErrorText, Field, Label, Sheet, T, useTheme } from './ui';
 
 export function AccountSheet({ onClose }: { onClose: () => void }) {
@@ -12,14 +13,18 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
   const [password, setPassword] = useState(''), [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false), [sure, setSure] = useState(false);
   const mine = st.people.find((p) => p.id === st.me);
   const [photoErr, setPhotoErr] = useState<string | null>(null);
-  async function photo(remove?: boolean) {
+  const [picture, setPicture] = useState<Picture | null>(null);
+  async function photo(work: () => Promise<string | null>) {
     setBusy(true); setPhotoErr(null);
-    try {
-      const next = remove ? null : await pickPhoto();
-      if (remove || next) setPhotoErr(await setPhoto(next));
-    } catch { setPhotoErr('Cette image n’a pas pu être lue. Essayez-en une autre.'); }
+    try { setPhotoErr(await work()); } catch { setPhotoErr('Cette image n’a pas pu être lue. Essayez-en une autre.'); }
     setBusy(false);
   }
+  const choose = () => photo(async () => { setPicture(await pickPhoto()); return null; });
+  const frame = (sq: Square) => photo(async () => {
+    const e = await setPhoto(await cutPhoto(picture!, sq));
+    if (!e) setPicture(null);
+    return e;
+  });
   async function run(f: () => Promise<string | null>, done?: string) {
     setBusy(true); setErr(null);
     const e = await f();
@@ -39,11 +44,12 @@ export function AccountSheet({ onClose }: { onClose: () => void }) {
       {a && st.email ? <>
         <View style={{ alignItems: 'center', gap: 8, marginTop: 8 }}>
           <Avatar p={mine} size={112} />
-          <Btn disabled={busy} label={mine?.photo ? 'Changer de photo' : 'Ajouter une photo'} onPress={() => photo()} />
-          {!!mine?.photo && <Btn kind="plain" disabled={busy} label="Retirer la photo" onPress={() => photo(true)} />}
+          <Btn disabled={busy} label={mine?.photo ? 'Changer de photo' : 'Ajouter une photo'} onPress={choose} />
+          {!!mine?.photo && <Btn kind="plain" disabled={busy} label="Retirer la photo" onPress={() => photo(() => setPhoto(null))} />}
           <T size={14} color={t.dim} style={{ textAlign: 'center' }}>Visible par les personnes avec qui vous partagez une rubrique.</T>
         </View>
         <ErrorText>{photoErr}</ErrorText>
+        {picture && <Cropper picture={picture} busy={busy} error={photoErr} onCancel={() => { setPicture(null); setPhotoErr(null); }} onDone={frame} />}
         <T color={t.dim} style={{ marginTop: 12 }}>{st.email}</T>
         <Label>Prénom</Label><Field label="Prénom" value={first} onChangeText={setFirst} maxLength={24} />
         <Label>Nom</Label><Field label="Nom" value={last} onChangeText={setLast} maxLength={60} />
