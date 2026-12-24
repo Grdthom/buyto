@@ -35,11 +35,11 @@ export function Backdrop() {
 }
 
 /** Carte qui s'enfonce légèrement sous le doigt. */
-function Press({ width, onPress, children }: { width: number; onPress: () => void; children: ReactNode }) {
+function Press({ width, onPress, onLongPress, onPressEnd, children }: { width: number; onPress: () => void; onLongPress?: () => void; onPressEnd?: () => void; children: ReactNode }) {
   const scale = useRef(new Animated.Value(1)).current;
   const to = (v: number) => Animated.spring(scale, { toValue: v, speed: 40, bounciness: 4, useNativeDriver: Platform.OS !== 'web' }).start();
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} onPressIn={() => to(0.96)} onPressOut={() => to(1)} style={{ width }}>
+    <Pressable accessibilityRole="button" onPress={onPress} onPressIn={() => to(0.96)} onPressOut={() => { to(1); onPressEnd?.(); }} onLongPress={onLongPress} delayLongPress={380} style={{ width }}>
       <Animated.View style={[c.shadow, { transform: [{ scale }] }]}>{children}</Animated.View>
     </Pressable>
   );
@@ -91,12 +91,12 @@ function Cover({ list, height }: { list: List; height: number }) {
   );
 }
 
-export function ListCard({ list, width, items, people, onPress }: { list: List; width: number; items: Item[]; people: Profile[]; onPress: () => void }) {
+export function ListCard({ list, width, items, people, onPress, onLongPress, onPressEnd }: { list: List; width: number; items: Item[]; people: Profile[]; onPress: () => void; onLongPress: () => void; onPressEnd: () => void }) {
   const left = items.filter((i) => !i.bought), urgent = left.filter((i) => i.priority).length;
   return (
-    <Press width={width} onPress={onPress}>
+    <Press width={width} onPress={onPress} onLongPress={onLongPress} onPressEnd={onPressEnd}>
       <View style={c.card}>
-        <Cover list={list} height={coverHeight(width)} />
+        <View style={{ pointerEvents: 'none' }}><Cover list={list} height={coverHeight(width)} /></View>
         {list.is_private && <View style={c.lock}><Icon name="lock" color={INK} size={18} /></View>}
         <View style={c.info}>
           <T w={600} size={19} color={INK} lines={2} style={{ minHeight: 50 }}>{list.name}</T>

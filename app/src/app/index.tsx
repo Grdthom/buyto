@@ -1,12 +1,14 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AccountSheet } from '../components/AccountSheet';
 import { ListSheet } from '../components/ListSheet';
 import { Backdrop, FRESH, ListCard, NewCard } from '../components/Rubriques';
+import { SortableGrid } from '../components/SortableGrid';
+import { merge, sortByOrder } from '../lib/order';
 import { Avatar, BRAND, Btn, ErrorText, Field, Icon, INK, Sheet, T, useTheme } from '../components/ui';
-import { join, refresh, useStore } from '../lib/store';
+import { join, refresh, setOrder, useStore } from '../lib/store';
 
 type Filter = 'all' | 'shared' | 'private';
 const open = (id: string) => router.push({ pathname: '/liste/[id]', params: { id } });
@@ -34,10 +36,13 @@ export default function Home() {
   const inner = Math.min(width, 820) - 36, cols = Math.max(2, Math.floor((inner + 16) / 176)), w = Math.floor((inner - 16 * (cols - 1)) / cols);
   const left = st.items.filter((i) => !i.bought), urgent = left.filter((i) => i.priority).length;
   const mine = st.people.find((p) => p.id === st.me);
-  const lists = st.lists.filter((l) => filter === 'all' || (filter === 'private') === l.is_private);
+  const all = sortByOrder(st.lists, st.order);
+  const lists = all.filter((l) => filter === 'all' || (filter === 'private') === l.is_private);
+  const [moving, setMoving] = useState(false);
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null), scroll = useRef({ ref: scroller, y: 0 }).current;
   return (
     <>
-      <ScrollView style={{ backgroundColor: FRESH }} contentContainerStyle={{ flexGrow: 1 }}
+      <ScrollView ref={scroller} scrollEnabled={!moving} scrollEventThrottle={16} onScroll={(e) => { scroll.y = e.nativeEvent.contentOffset.y; }} style={{ backgroundColor: FRESH }} contentContainerStyle={{ flexGrow: 1 }}
         refreshControl={<RefreshControl refreshing={pull} tintColor={INK} progressViewOffset={inset.top} onRefresh={async () => { setPull(true); await refresh(); setPull(false); }} />}>
         <View style={{ position: 'absolute', top: -800, left: 0, right: 0, height: 800, backgroundColor: BRAND }} />
         <View style={{ backgroundColor: BRAND, paddingTop: inset.top + 14, paddingBottom: 20, borderBottomLeftRadius: 26, borderBottomRightRadius: 26, zIndex: 1 }}>
@@ -59,12 +64,19 @@ export default function Home() {
           <Backdrop />
           <View style={b.inner}>
             {st.offline && <T size={15} color="#fff" style={{ marginTop: 12 }}>Hors connexion. Vos modifications seront envoyées au retour du réseau.</T>}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginTop: 18 }}>
-              {lists.map((l) => <ListCard key={l.id} list={l} width={w} onPress={() => open(l.id)}
-                items={st.items.filter((i) => i.list_id === l.id)}
-                people={st.members.filter((m) => m.list_id === l.id).map((m) => st.people.find((p) => p.id === m.user_id)).filter((p) => !!p)} />)}
-              <NewCard width={w} onPress={() => setSheet('new')} />
+            <View style={{ marginTop: 18 }}>
+              <SortableGrid ids={lists.map((l) => l.id)} cols={cols} cardWidth={w} gap={16} scroll={scroll} onDragging={setMoving}
+                onReorder={(next) => { void setOrder(merge(all.map((l) => l.id), next)); }}
+                render={(id, lift, release, lifted) => {
+                  const l = lists.find((x) => x.id === id)!;
+                  return <ListCard list={l} width={w} onPress={() => { if (!lifted) open(l.id); }} onLongPress={lift} onPressEnd={release}
+                    items={st.items.filter((i) => i.list_id === l.id)}
+                    people={st.members.filter((m) => m.list_id === l.id).map((m) => st.people.find((p) => p.id === m.user_id)).filter((p) => !!p)} />;
+                }}>
+                <NewCard width={w} onPress={() => setSheet('new')} />
+              </SortableGrid>
             </View>
+            {lists.length > 1 && <T size={15} color="#fff" style={{ marginTop: 14 }}>Gardez le doigt appuyé sur une rubrique pour la déplacer.</T>}
             <Pressable accessibilityRole="button" onPress={() => setSheet('join')} style={({ pressed }) => [b.join, pressed && { opacity: 0.8 }]}><T w={600} color={INK} style={{ textAlign: 'center' }}>J’ai reçu un code pour ajouter une nouvelle rubrique</T></Pressable>
           </View>
         </View>

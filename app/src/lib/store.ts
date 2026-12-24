@@ -7,7 +7,9 @@ import { KEEP } from './logic';
 import { configured, supabase } from './supabase';
 import type { Account, Invite, Item, ItemEdit, Pending, Regular, List, Member, Op, Profile } from './types';
 
-type Server = { lists: List[]; members: Member[]; items: Item[]; people: Profile[]; account: Account | null; pending_invites: Pending[]; invites: Invite[]; regulars: Regular[] };
+type Server = { lists: List[]; members: Member[]; items: Item[]; people: Profile[]; account: Account | null; pending_invites: Pending[]; invites: Invite[]; regulars: Regular[];
+  /** Ordre choisi des rubriques ; `order_dirty` tant que le serveur ne l'a pas reçu. */
+  order: string[]; order_dirty: boolean };
 type State = Server & {
   ready: boolean; me: string | null; email: string | null; hasProfile: boolean; offline: boolean; pending: number;
   /** Code reçu par lien, et l'invitation correspondante une fois connecté. */
@@ -16,7 +18,7 @@ type State = Server & {
 };
 type ListInput = Pick<List, 'name' | 'icon' | 'color' | 'is_private' | 'photo'>;
 
-const EMPTY: Server = { lists: [], members: [], items: [], people: [], account: null, pending_invites: [], invites: [], regulars: [] };
+const EMPTY: Server = { lists: [], members: [], items: [], people: [], account: null, pending_invites: [], invites: [], regulars: [], order: [], order_dirty: false };
 const CACHE = 'buyto-cache-v1';
 const LINK = 'buyto-invitation';
 const NET = 'Pas de connexion. Réessayez dans un instant.';
@@ -71,7 +73,8 @@ export async function refresh() {
   if (!state.me) return;
   const mine = ++seq;
   const since = new Date(Date.now() - KEEP).toISOString();
-  const [l, m, i, p, a, w, v, g] = await Promise.all([
+  await pushOrder();
+  const [l, m, i, p, a, w, v, g, o] = await Promise.all([
     supabase.from('lists').select('id,owner_id,name,icon,color,is_private,created_at,photo_at').order('created_at'),
     supabase.from('list_members').select('list_id,user_id').order('created_at'),
     supabase.from('items').select('*').or(`bought.eq.false,bought_at.gt.${since}`).order('created_at', { ascending: false }),
@@ -80,12 +83,14 @@ export async function refresh() {
     supabase.from('invitations').select('list_id,user_id'),
     supabase.rpc('my_invitations'),
     supabase.from('regulars').select('list_id,title,qty,note').order('title'),
+    supabase.from('list_orders').select('ids'),
   ]);
   if (mine !== seq) return; // Une réponse plus récente existe.
-  if (l.error || m.error || i.error || p.error || a.error || w.error || v.error || g.error) return set({ offline: true });
+  if (l.error || m.error || i.error || p.error || a.error || w.error || v.error || g.error || o.error) return set({ offline: true });
   const [people, lists] = await Promise.all([withPhotos('profiles', p.data, server.people), withPhotos('lists', l.data, server.lists)]);
   if (mine !== seq) return;
-  server = { lists, members: m.data, items: i.data, people, account: a.data[0] ?? null, pending_invites: w.data, invites: v.data as Invite[], regulars: g.data };
+  server = { lists, members: m.data, items: i.data, people, account: a.data[0] ?? null, pending_invites: w.data, invites: v.data as Invite[], regulars: g.data,
+    order: server.order_dirty ? server.order : o.data[0]?.ids ?? [], order_dirty: server.order_dirty };
   set({ offline: false, hasProfile: p.data.some((x) => x.id === state.me) });
   persist();
   await preview();
@@ -247,6 +252,21 @@ export async function setRegulars(remove: Regular[], add?: Regular): Promise<str
   if (add && !failed) { const { error } = await supabase.from('regulars').insert(add); failed = !!error && error.code !== '23505'; }
   await refresh();
   return failed ? NET : null;
+}
+
+/** Enregistre l'ordre des rubriques ; hors connexion, il est envoyé au prochain rafraîchissement. */
+export async function setOrder(order: string[]) {
+  server = { ...server, order, order_dirty: true };
+  set(); persist();
+  await pushOrder();
+}
+async function pushOrder() {
+  if (!server.order_dirty) return;
+  const sent = server.order;
+  const { error } = await supabase.rpc('save_order', { ids: sent });
+  if (error || server.order !== sent) return;
+  server = { ...server, order_dirty: false };
+  set(); persist();
 }
 
 export async function changePassword(password: string): Promise<string | null> {
