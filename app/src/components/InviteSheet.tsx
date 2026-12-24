@@ -29,7 +29,7 @@ export function InviteSheet({ listId, onClose }: { listId: string; onClose: () =
           {CAN_SHARE && <Btn label="Envoyer le lien" onPress={() => { Share.share({ message }).catch(() => {}); }} />}
           {Platform.OS === 'web' && <Btn kind={CAN_SHARE ? 'plain' : 'main'} label="Copier le lien" onPress={copy} />}
         </View>
-        <T size={15} color={t.dim} style={{ marginTop: 18 }}>En secours, avec « J’ai reçu un code » :</T>
+        <T size={15} color={t.dim} style={{ marginTop: 18 }}>En secours, avec « J’ai reçu un code pour ajouter une nouvelle rubrique » :</T>
         <T size={30} w={600} style={{ textAlign: 'center', marginVertical: 8, letterSpacing: 2, userSelect: 'text' }}>{code}</T>
         <T size={15} color={t.dim}>Le lien et le code donnent accès à « {name} » uniquement et expirent au bout de 7 jours. Ne les donnez qu’à des proches.</T>
       </>}

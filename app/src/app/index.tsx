@@ -65,7 +65,7 @@ export default function Home() {
                 people={st.members.filter((m) => m.list_id === l.id).map((m) => st.people.find((p) => p.id === m.user_id)).filter((p) => !!p)} />)}
               <NewCard width={w} onPress={() => setSheet('new')} />
             </View>
-            <Pressable accessibilityRole="button" onPress={() => setSheet('join')} style={({ pressed }) => [b.join, pressed && { opacity: 0.8 }]}><T w={600} color={INK}>J’ai reçu un code</T></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setSheet('join')} style={({ pressed }) => [b.join, pressed && { opacity: 0.8 }]}><T w={600} color={INK} style={{ textAlign: 'center' }}>J’ai reçu un code pour ajouter une nouvelle rubrique</T></Pressable>
           </View>
         </View>
       </ScrollView>
@@ -78,5 +78,5 @@ export default function Home() {
 const b = StyleSheet.create({
   inner: { width: '100%', maxWidth: 820, alignSelf: 'center', paddingHorizontal: 18 },
   seg: { borderWidth: 2, borderColor: INK, borderRadius: 22, paddingHorizontal: 15, minHeight: 44, justifyContent: 'center' },
-  join: { alignSelf: 'flex-start', marginTop: 22, minHeight: 48, justifyContent: 'center', paddingHorizontal: 20, borderRadius: 24, backgroundColor: '#fff' },
+  join: { alignSelf: 'flex-start', marginTop: 22, minHeight: 48, justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 10, borderRadius: 24, maxWidth: '100%', backgroundColor: '#fff' },
 });
