@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { randomUUID } from 'expo-crypto';
 import * as Linking from 'expo-linking';
+import { makeLock, unlocked, type Lock } from './lock';
 import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import { KEEP } from './logic';
@@ -9,7 +10,7 @@ import type { Account, Invite, Item, ItemEdit, Pending, Regular, List, Member, O
 
 type Server = { lists: List[]; members: Member[]; items: Item[]; people: Profile[]; account: Account | null; pending_invites: Pending[]; invites: Invite[]; regulars: Regular[];
   /** Ordre choisi des rubriques ; `order_dirty` tant que le serveur ne l'a pas reçu. */
-  order: string[]; order_dirty: boolean };
+  order: string[]; order_dirty: boolean; locks: Lock[] };
 type State = Server & {
   ready: boolean; me: string | null; email: string | null; hasProfile: boolean; offline: boolean; pending: number;
   /** Code reçu par lien, et l'invitation correspondante une fois connecté. */
@@ -18,7 +19,7 @@ type State = Server & {
 };
 type ListInput = Pick<List, 'name' | 'icon' | 'color' | 'is_private' | 'photo'>;
 
-const EMPTY: Server = { lists: [], members: [], items: [], people: [], account: null, pending_invites: [], invites: [], regulars: [], order: [], order_dirty: false };
+const EMPTY: Server = { lists: [], members: [], items: [], people: [], account: null, pending_invites: [], invites: [], regulars: [], order: [], order_dirty: false, locks: [] };
 const CACHE = 'buyto-cache-v1';
 const LINK = 'buyto-invitation';
 const NET = 'Pas de connexion. Réessayez dans un instant.';
@@ -74,7 +75,7 @@ export async function refresh() {
   const mine = ++seq;
   const since = new Date(Date.now() - KEEP).toISOString();
   await pushOrder();
-  const [l, m, i, p, a, w, v, g, o] = await Promise.all([
+  const [l, m, i, p, a, w, v, g, o, k] = await Promise.all([
     supabase.from('lists').select('id,owner_id,name,icon,color,is_private,created_at,photo_at').order('created_at'),
     supabase.from('list_members').select('list_id,user_id').order('created_at'),
     supabase.from('items').select('*').or(`bought.eq.false,bought_at.gt.${since}`).order('created_at', { ascending: false }),
@@ -84,13 +85,14 @@ export async function refresh() {
     supabase.rpc('my_invitations'),
     supabase.from('regulars').select('list_id,title,qty,note').order('title'),
     supabase.from('list_orders').select('ids'),
+    supabase.from('list_locks').select('list_id,salt,hash'),
   ]);
   if (mine !== seq) return; // Une réponse plus récente existe.
-  if (l.error || m.error || i.error || p.error || a.error || w.error || v.error || g.error || o.error) return set({ offline: true });
+  if (l.error || m.error || i.error || p.error || a.error || w.error || v.error || g.error || o.error || k.error) return set({ offline: true });
   const [people, lists] = await Promise.all([withPhotos('profiles', p.data, server.people), withPhotos('lists', l.data, server.lists)]);
   if (mine !== seq) return;
   server = { lists, members: m.data, items: i.data, people, account: a.data[0] ?? null, pending_invites: w.data, invites: v.data as Invite[], regulars: g.data,
-    order: server.order_dirty ? server.order : o.data[0]?.ids ?? [], order_dirty: server.order_dirty };
+    order: server.order_dirty ? server.order : o.data[0]?.ids ?? [], order_dirty: server.order_dirty, locks: k.data };
   set({ offline: false, hasProfile: p.data.some((x) => x.id === state.me) });
   persist();
   await preview();
@@ -267,6 +269,22 @@ async function pushOrder() {
   if (error || server.order !== sent) return;
   server = { ...server, order_dirty: false };
   set(); persist();
+}
+
+/** Pose (4 chiffres) ou retire (null) le code d'une rubrique. */
+export async function setLock(list_id: string, code: string | null): Promise<string | null> {
+  const next = code === null ? null : await makeLock(list_id, code);
+  if ((await supabase.from('list_locks').delete().eq('list_id', list_id)).error) return NET;
+  if (next && (await supabase.from('list_locks').insert(next)).error) return NET;
+  if (next) unlocked.add(list_id); // on est dedans : elle se verrouillera en sortant
+  server = { ...server, locks: [...server.locks.filter((x) => x.list_id !== list_id), ...(next ? [next] : [])] };
+  set(); persist(); return null;
+}
+/** Pour le code oublié : redemande le mot de passe du compte. */
+export async function checkPassword(password: string): Promise<string | null> {
+  if (!state.email) return 'Complétez d’abord votre compte.';
+  const { error } = await supabase.auth.signInWithPassword({ email: state.email, password });
+  return error ? authError(error) : null;
 }
 
 export async function changePassword(password: string): Promise<string | null> {

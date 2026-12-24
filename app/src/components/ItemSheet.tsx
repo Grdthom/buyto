@@ -89,7 +89,7 @@ export function ItemSheet({ item, list, onClose }: { item?: Item; list: List; on
       {members.length > 1 && <><Label>Qui s’en occupe ?</Label><View style={s.wrap}>
         <Choice on={!taken} onPress={() => setTaken(null)}><T>Personne</T></Choice>
         {members.map((p) => <Choice key={p.id} on={taken === p.id} onPress={() => setTaken(p.id)}><Avatar p={p} /><T>{p.id === st.me ? 'Moi' : p.name}</T></Choice>)}</View></>}
-      {st.lists.length > 1 && <><Label>Rubrique</Label><View style={s.wrap}>{st.lists.map((l) => <Choice key={l.id} on={to === l.id} onPress={() => { setTo(l.id); setTaken(l.id === list.id ? item?.taken_by ?? null : null); }}>{l.is_private && <Icon name="lock" color={t.ink} size={18} />}<T>{l.name}</T></Choice>)}</View></>}
+      {st.lists.length > 1 && <><Label>Rubrique</Label><View style={s.wrap}>{st.lists.filter((l) => l.id === list.id || !st.locks.some((x) => x.list_id === l.id)).map((l) => <Choice key={l.id} on={to === l.id} onPress={() => { setTo(l.id); setTaken(l.id === list.id ? item?.taken_by ?? null : null); }}>{l.is_private && <Icon name="lock" color={t.ink} size={18} />}<T>{l.name}</T></Choice>)}</View></>}
       <View style={[s.row, { justifyContent: 'space-between', marginTop: 24 }]}>
         {item ? <Btn kind="danger" label="Supprimer" onPress={() => { deleteItem(item); onClose(); }} /> : <Btn kind="plain" label="Annuler" onPress={onClose} />}
         <Btn label={item ? 'Enregistrer' : bought ? 'Ajouter quand même' : 'Ajouter'} onPress={save} />

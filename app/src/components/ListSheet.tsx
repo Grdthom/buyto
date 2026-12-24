@@ -5,6 +5,7 @@ import { cutPhoto, LIST_SIZE, pickPhoto, type Picture, type Square } from '../li
 import type { List } from '../lib/types';
 import { Cropper } from './Cropper';
 import { InviteSheet } from './InviteSheet';
+import { LockSetting } from './Lock';
 import { Avatar, Btn, Choice, COLORS, ErrorText, Field, Icon, KINDS, Label, s, Sheet, T, useTheme, INK, isLight } from './ui';
 
 export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () => void; onDone: (id: string | null) => void }) {
@@ -52,6 +53,7 @@ export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () 
     <Sheet title={list.name} onClose={onClose}>
       <Label>Qui la voit</Label>
       <View style={s.wrap}>{st.people.filter((p) => st.members.some((m) => m.list_id === list.id && m.user_id === p.id)).map((p) => <View key={p.id} style={[s.row, { marginRight: 8 }]}><Avatar p={p} /><T>{p.id === st.me ? 'Moi' : p.name}</T></View>)}</View>
+      <LockSetting list={list} />
       <ErrorText>{err}</ErrorText>
       <View style={{ marginTop: 22, alignItems: 'flex-start' }}><Btn kind="danger" disabled={busy} label={sure ? 'Confirmer : quitter' : 'Quitter la rubrique'} onPress={remove} /></View>
     </Sheet>
@@ -87,6 +89,7 @@ export function ListSheet({ list, onClose, onDone }: { list?: List; onClose: () 
       {photo && <View style={{ alignItems: 'center', marginTop: 8 }}><Btn kind="plain" label="Retirer l’image" disabled={busy} onPress={() => { setPhoto(null); setChanged(true); }} /></View>}
       <ErrorText>{photoErr}</ErrorText>
       {picture && <Cropper logo picture={picture} busy={busy} error={photoErr} onCancel={() => { setPicture(null); setPhotoErr(null); }} onDone={frame} />}
+      {list && <LockSetting list={list} />}
       <Label>Couleur</Label>
       <View style={s.wrap}>{Object.entries(COLORS).map(([c, n]) => <Pressable key={c} accessibilityRole="button" accessibilityLabel={n} aria-pressed={c === color} onPress={() => setColor(c)} style={{ padding: 3, borderRadius: 16, borderWidth: 3, borderColor: c === color ? t.ink : 'transparent' }}><View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: c, borderWidth: isLight(c) ? 1 : 0, borderColor: '#0000003d' }} /></Pressable>)}</View>
       {priv && <ErrorText>{err}</ErrorText>}

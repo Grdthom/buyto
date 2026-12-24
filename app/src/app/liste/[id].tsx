@@ -1,14 +1,15 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InviteSheet } from '../../components/InviteSheet';
+import { LockScreen, useLocked } from '../../components/Lock';
 import { PhotoHeader } from '../../components/Rubriques';
 import { ItemSheet } from '../../components/ItemSheet';
 import { ListSheet } from '../../components/ListSheet';
 import { Avatar, BRAND, Btn, Icon, IconBtn, INK, isLight, onColor, s, T, useTheme } from '../../components/ui';
 import { norm, recent, toBuy, when } from '../../lib/logic';
-import { editItem, say, useStore } from '../../lib/store';
+import { dismiss, editItem, say, useStore } from '../../lib/store';
 import type { Item } from '../../lib/types';
 
 const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -19,9 +20,16 @@ export default function ListScreen() {
   const [all, setAll] = useState(false), [adding, setAdding] = useState(false);
   const [edit, setEdit] = useState<string | null>(null), [settings, setSettings] = useState(false), [inviting, setInviting] = useState(false);
   const list = st.lists.find((l) => l.id === id);
+  const { lock, open: unlock } = useLocked(id);
+  // Un message resté à l'écran ne doit pas révéler ce qu'on a fait dans une rubrique protégée.
+  const protege = useRef(false);
+  protege.current = st.locks.some((l) => l.list_id === id);
+  useEffect(() => () => { if (protege.current) dismiss(); }, []);
   if (!list) return <View style={{ flex: 1, padding: 24, paddingTop: inset.top + 24, gap: 16, backgroundColor: t.bg }}><T size={20}>Cette rubrique n’est plus disponible.</T><Btn label="Retour aux rubriques" onPress={back} /></View>;
 
   const on = list.photo ? '#fff' : onColor(list.color), mark = isLight(list.color) ? '#6b7a70' : list.color; // une case cochée claire serait invisible
+  if (lock) return <LockScreen list={list} lock={lock} onOpen={unlock} onBack={back} />;
+
   const items = st.items.filter((i) => i.list_id === id), todo = toBuy(items), done = recent(items);
   const person = (u: string | null) => st.people.find((p) => p.id === u);
   const nameOf = (u: string | null) => (u === st.me ? 'moi' : person(u)?.name);

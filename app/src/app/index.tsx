@@ -34,7 +34,9 @@ export default function Home() {
   const st = useStore(), t = useTheme(), inset = useSafeAreaInsets(), { width } = useWindowDimensions();
   const [filter, setFilter] = useState<Filter>('all'), [sheet, setSheet] = useState<'new' | 'join' | 'me' | null>(null), [pull, setPull] = useState(false);
   const inner = Math.min(width, 820) - 36, cols = Math.max(2, Math.floor((inner + 16) / 176)), w = Math.floor((inner - 16 * (cols - 1)) / cols);
-  const left = st.items.filter((i) => !i.bought), urgent = left.filter((i) => i.priority).length;
+  // Les rubriques protégées par un code ne comptent pas : l'accueil ne doit rien en dire.
+  const locked = new Set(st.locks.map((l) => l.list_id));
+  const left = st.items.filter((i) => !i.bought && !locked.has(i.list_id)), urgent = left.filter((i) => i.priority).length;
   const mine = st.people.find((p) => p.id === st.me);
   const all = sortByOrder(st.lists, st.order);
   const lists = all.filter((l) => filter === 'all' || (filter === 'private') === l.is_private);
@@ -69,7 +71,7 @@ export default function Home() {
                 onReorder={(next) => { void setOrder(merge(all.map((l) => l.id), next)); }}
                 render={(id, lift, release, lifted) => {
                   const l = lists.find((x) => x.id === id)!;
-                  return <ListCard list={l} width={w} onPress={() => { if (!lifted) open(l.id); }} onLongPress={lift} onPressEnd={release}
+                  return <ListCard list={l} width={w} locked={locked.has(l.id)} onPress={() => { if (!lifted) open(l.id); }} onLongPress={lift} onPressEnd={release}
                     items={st.items.filter((i) => i.list_id === l.id)}
                     people={st.members.filter((m) => m.list_id === l.id).map((m) => st.people.find((p) => p.id === m.user_id)).filter((p) => !!p)} />;
                 }}>

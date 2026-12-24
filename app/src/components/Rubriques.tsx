@@ -91,17 +91,17 @@ function Cover({ list, height }: { list: List; height: number }) {
   );
 }
 
-export function ListCard({ list, width, items, people, onPress, onLongPress, onPressEnd }: { list: List; width: number; items: Item[]; people: Profile[]; onPress: () => void; onLongPress: () => void; onPressEnd: () => void }) {
+export function ListCard({ list, width, locked, items, people, onPress, onLongPress, onPressEnd }: { list: List; width: number; locked: boolean; items: Item[]; people: Profile[]; onPress: () => void; onLongPress: () => void; onPressEnd: () => void }) {
   const left = items.filter((i) => !i.bought), urgent = left.filter((i) => i.priority).length;
   return (
     <Press width={width} onPress={onPress} onLongPress={onLongPress} onPressEnd={onPressEnd}>
       <View style={c.card}>
         <View style={{ pointerEvents: 'none' }}><Cover list={list} height={coverHeight(width)} /></View>
-        {list.is_private && <View style={c.lock}><Icon name="lock" color={INK} size={18} /></View>}
+        {(list.is_private || locked) && <View style={c.lock}><Icon name="lock" color={INK} size={18} /></View>}
         <View style={c.info}>
           <T w={600} size={19} color={INK} lines={2} style={{ minHeight: 50 }}>{list.name}</T>
-          <View style={[c.pill, width < 150 && { paddingHorizontal: 8 }]}><T size={width < 150 ? 13 : 15} w={600} color={INK} lines={1}>{left.length ? `${left.length} à acheter` : 'Rien à acheter'}</T></View>
-          {urgent > 0 && <T size={14} w={500} color="#b3261e">{`dont ${urgent} prioritaire${urgent > 1 ? 's' : ''}`}</T>}
+          <View style={[c.pill, width < 150 && { paddingHorizontal: 8 }]}><T size={width < 150 ? 13 : 15} w={600} color={INK} lines={1}>{locked ? 'Protégée' : left.length ? `${left.length} à acheter` : 'Rien à acheter'}</T></View>
+          {!locked && urgent > 0 && <T size={14} w={500} color="#b3261e">{`dont ${urgent} prioritaire${urgent > 1 ? 's' : ''}`}</T>}
           <View style={c.people}>{list.is_private ? <T size={15} color="#4d6455">Vous seul</T> : people.slice(0, 5).map((p, i) => <Avatar key={p.id} p={p} first={!i} />)}</View>
         </View>
       </View>
