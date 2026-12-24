@@ -29,6 +29,12 @@ let ops: Op[] = []; // Modifications d'articles pas encore reçues par le serveu
 let state: State = { ...EMPTY, ready: false, me: null, email: null, hasProfile: false, offline: false, pending: 0, notice: null, code: null, link: null };
 const listeners = new Set<() => void>();
 let seq = 0;
+// Écritures directes (récurrents, codes) : une réponse partie avant ne doit pas les effacer à l'écran.
+let writing = 0, written = 0;
+async function write<T>(run: () => Promise<T>): Promise<T> {
+  writing++; written++;
+  try { return await run(); } finally { writing--; written++; }
+}
 let flushing = false;
 let live = false;
 
@@ -75,6 +81,7 @@ export async function refresh() {
   const mine = ++seq;
   const since = new Date(Date.now() - KEEP).toISOString();
   await pushOrder();
+  const before = written, busy = writing;
   const [l, m, i, p, a, w, v, g, o, k] = await Promise.all([
     supabase.from('lists').select('id,owner_id,name,icon,color,is_private,created_at,photo_at').order('created_at'),
     supabase.from('list_members').select('list_id,user_id').order('created_at'),
@@ -91,8 +98,9 @@ export async function refresh() {
   if (l.error || m.error || i.error || p.error || a.error || w.error || v.error || g.error || o.error || k.error) return set({ offline: true });
   const [people, lists] = await Promise.all([withPhotos('profiles', p.data, server.people), withPhotos('lists', l.data, server.lists)]);
   if (mine !== seq) return;
-  server = { lists, members: m.data, items: i.data, people, account: a.data[0] ?? null, pending_invites: w.data, invites: v.data as Invite[], regulars: g.data,
-    order: server.order_dirty ? server.order : o.data[0]?.ids ?? [], order_dirty: server.order_dirty, locks: k.data };
+  const stale = busy > 0 || writing > 0 || written !== before;
+  server = { lists, members: m.data, items: i.data, people, account: a.data[0] ?? null, pending_invites: w.data, invites: v.data as Invite[], regulars: stale ? server.regulars : g.data,
+    order: server.order_dirty ? server.order : o.data[0]?.ids ?? [], order_dirty: server.order_dirty, locks: stale ? server.locks : k.data };
   set({ offline: false, hasProfile: p.data.some((x) => x.id === state.me) });
   persist();
   await preview();
@@ -249,9 +257,12 @@ export async function setRegulars(remove: Regular[], add?: Regular): Promise<str
   const same = (a: Regular, b: Regular) => a.list_id === b.list_id && a.title === b.title;
   server = { ...server, regulars: [...server.regulars.filter((x) => !remove.some((r) => same(x, r))), ...(add ? [add] : [])].sort((a, b) => a.title.localeCompare(b.title, 'fr')) };
   set();
+  const failed = await write(async () => {
   let failed = false;
   for (const r of remove) failed = !!(await supabase.from('regulars').delete().eq('list_id', r.list_id).eq('title', r.title)).error || failed;
   if (add && !failed) { const { error } = await supabase.from('regulars').insert(add); failed = !!error && error.code !== '23505'; }
+  return failed;
+  });
   await refresh();
   return failed ? NET : null;
 }
@@ -274,10 +285,14 @@ async function pushOrder() {
 /** Pose (4 chiffres) ou retire (null) le code d'une rubrique. */
 export async function setLock(list_id: string, code: string | null): Promise<string | null> {
   const next = code === null ? null : await makeLock(list_id, code);
-  if ((await supabase.from('list_locks').delete().eq('list_id', list_id)).error) return NET;
-  if (next && (await supabase.from('list_locks').insert(next)).error) return NET;
-  if (next) unlocked.add(list_id); // on est dedans : elle se verrouillera en sortant
-  server = { ...server, locks: [...server.locks.filter((x) => x.list_id !== list_id), ...(next ? [next] : [])] };
+  const done = await write(async () => {
+    if ((await supabase.from('list_locks').delete().eq('list_id', list_id)).error) return false;
+    if (next && (await supabase.from('list_locks').insert(next)).error) return false;
+    if (next) unlocked.add(list_id); // on est dedans : elle se verrouillera en sortant
+    server = { ...server, locks: [...server.locks.filter((x) => x.list_id !== list_id), ...(next ? [next] : [])] };
+    return true;
+  });
+  if (!done) return NET;
   set(); persist(); return null;
 }
 /** Pour le code oublié : redemande le mot de passe du compte. */
