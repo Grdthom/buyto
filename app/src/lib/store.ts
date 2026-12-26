@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import { KEEP } from './logic';
 import { configured, supabase } from './supabase';
-import type { Account, Invite, Item, ItemEdit, Pending, Regular, Coupon, List, Member, Op, Profile } from './types';
+import type { Account, Invite, Item, ItemEdit, Pending, Regular, Coupon, List, Member, Op, Profile, Kept } from './types';
 
 type Server = { lists: List[]; members: Member[]; items: Item[]; people: Profile[]; account: Account | null; pending_invites: Pending[]; invites: Invite[]; regulars: Regular[];
   /** Ordre choisi des rubriques ; `order_dirty` tant que le serveur ne l'a pas reçu. */
@@ -111,7 +111,7 @@ export async function refresh() {
     supabase.from('regulars').select('list_id,title,qty,note').order('title'),
     supabase.from('list_orders').select('ids'),
     supabase.from('list_locks').select('list_id,salt,hash'),
-    supabase.from('coupons').select('id,list_id,added_by,created_at').order('created_at', { ascending: false }),
+    supabase.from('coupons').select('id,list_id,kind,added_by,created_at').order('created_at', { ascending: false }),
   ]);
   if (mine !== seq) return; // Une réponse plus récente existe.
   if (l.error || m.error || i.error || p.error || a.error || w.error || v.error || g.error || o.error || k.error || c.error) return set({ offline: true });
@@ -330,10 +330,10 @@ export async function loadCoupon(id: string): Promise<string | null> {
   if (photo) await keepCoupon(id, photo);
   return photo;
 }
-export async function addCoupon(list_id: string, photo: string): Promise<string | null> {
+export async function addCoupon(list_id: string, photo: string, kind: Kept): Promise<string | null> {
   const id = randomUUID();
-  const { error } = await supabase.from('coupons').insert({ id, list_id, photo });
-  if (error) return error.message === 'coupon_limit' ? 'Trente bons au maximum par rubrique. Retirez les anciens.' : NET;
+  const { error } = await supabase.from('coupons').insert({ id, list_id, photo, kind });
+  if (error) return error.message === 'coupon_limit' ? `Trente ${kind === 'card' ? 'cartes' : 'bons'} au maximum par rubrique. Retirez les anciens.` : NET;
   await keepCoupon(id, photo);
   await refresh(); return null;
 }

@@ -83,7 +83,8 @@ export default function ListScreen() {
           <Pressable accessibilityRole="button" onPress={() => setAdding(true)} style={({ pressed }) => [s.row, { justifyContent: 'center', gap: 9, minHeight: 58, borderRadius: 16, marginBottom: 10, backgroundColor: BRAND }, pressed && { opacity: 0.75 }]}>
             <Icon name="plus" color={INK} size={24} width={3} /><T w={600} size={20} color={INK}>Ajouter un article</T>
           </Pressable>
-          <Coupons list={list} />
+          <Coupons list={list} kind="card" />
+          <Coupons list={list} kind="coupon" />
           {st.offline && <T size={15} color={t.dim} style={{ marginVertical: 6 }}>Hors connexion. Vos modifications seront envoyées au retour du réseau.</T>}
           {todo.length ? todo.map(row) : <T color={t.dim} style={{ paddingVertical: 30 }}>{done.length ? 'Tout est acheté.' : 'Le sac est vide. Ajoutez un premier article.'}</T>}
           {done.length > 0 && <>

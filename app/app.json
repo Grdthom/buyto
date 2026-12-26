@@ -36,7 +36,7 @@
         "expo-image-picker",
         {
           "photosPermission": "BuyTo a besoin de vos photos pour que vous puissiez choisir votre photo de profil.",
-          "cameraPermission": "BuyTo utilise l’appareil photo pour photographier vos bons de réduction.",
+          "cameraPermission": "BuyTo utilise l’appareil photo pour photographier vos bons de réduction et cartes de fidélité.",
           "microphonePermission": false
         }
       ]

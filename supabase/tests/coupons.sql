@@ -27,6 +27,9 @@ select pg_temp.ok((select count(*)=0 from coupons), 'le proche peut le retirer')
 select pg_temp.be(:'A');
 insert into coupons(list_id,photo) select :'L','data:image/jpeg;base64,AAAA' from generate_series(1,30);
 select pg_temp.denied(format('insert into coupons(list_id,photo) values (%L,''data:image/jpeg;base64,AAAA'')', :'L'), 'pas plus de 30 bons');
+insert into coupons(list_id,photo,kind) values (:'L','data:image/jpeg;base64,AAAA','card');
+select pg_temp.ok((select count(*)=1 from coupons where kind='card'), 'une carte de fidélité malgré 30 bons');
+select pg_temp.denied(format('insert into coupons(list_id,photo,kind) values (%L,''data:image/jpeg;base64,AAAA'',''autre'')', :'L'), 'autre sorte refusée');
 delete from lists; reset role; select pg_temp.ok((select count(*)=0 from coupons), 'effacés avec la rubrique');
 set local role anon;
 select pg_temp.denied('select * from coupons', 'visiteur bloqué');
