@@ -6,11 +6,11 @@ import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import { KEEP } from './logic';
 import { configured, supabase } from './supabase';
-import type { Account, Invite, Item, ItemEdit, Pending, Regular, List, Member, Op, Profile } from './types';
+import type { Account, Invite, Item, ItemEdit, Pending, Regular, Coupon, List, Member, Op, Profile } from './types';
 
 type Server = { lists: List[]; members: Member[]; items: Item[]; people: Profile[]; account: Account | null; pending_invites: Pending[]; invites: Invite[]; regulars: Regular[];
   /** Ordre choisi des rubriques ; `order_dirty` tant que le serveur ne l'a pas reçu. */
-  order: string[]; order_dirty: boolean; locks: Lock[] };
+  order: string[]; order_dirty: boolean; locks: Lock[]; coupons: Coupon[] };
 type State = Server & {
   ready: boolean; me: string | null; email: string | null; hasProfile: boolean; offline: boolean; pending: number;
   /** Code reçu par lien, et l'invitation correspondante une fois connecté. */
@@ -19,9 +19,27 @@ type State = Server & {
 };
 type ListInput = Pick<List, 'name' | 'icon' | 'color' | 'is_private' | 'photo'>;
 
-const EMPTY: Server = { lists: [], members: [], items: [], people: [], account: null, pending_invites: [], invites: [], regulars: [], order: [], order_dirty: false, locks: [] };
+const EMPTY: Server = { lists: [], members: [], items: [], people: [], account: null, pending_invites: [], invites: [], regulars: [], order: [], order_dirty: false, locks: [], coupons: [] };
 const CACHE = 'buyto-cache-v1';
 const LINK = 'buyto-invitation';
+const COUPON = 'buyto-coupon-';
+const KEPT = 'buyto-coupons'; // les images gardées, de la plus récente à la plus ancienne
+const ROOM = 2_000_000; // place réservée aux bons sur le téléphone
+let keeping: Promise<unknown> = Promise.resolve();
+function keepCoupon(id: string, photo: string) {
+  keeping = keeping.then(async () => {
+    const list: [string, number][] = JSON.parse((await AsyncStorage.getItem(KEPT)) || '[]');
+    let size = 0;
+    const next: [string, number][] = [];
+    for (const [other, length] of [[id, photo.length] as [string, number], ...list.filter(([x]) => x !== id)]) {
+      if (size + length > ROOM) await AsyncStorage.removeItem(COUPON + other);
+      else { next.push([other, length]); size += length; }
+    }
+    await AsyncStorage.setItem(COUPON + id, photo);
+    await AsyncStorage.setItem(KEPT, JSON.stringify(next));
+  }).catch(() => {}); // plus de place : le bon reste lisible avec du réseau
+  return keeping;
+}
 const NET = 'Pas de connexion. Réessayez dans un instant.';
 
 let server: Server = EMPTY;
@@ -82,7 +100,7 @@ export async function refresh() {
   const since = new Date(Date.now() - KEEP).toISOString();
   await pushOrder();
   const before = written, busy = writing;
-  const [l, m, i, p, a, w, v, g, o, k] = await Promise.all([
+  const [l, m, i, p, a, w, v, g, o, k, c] = await Promise.all([
     supabase.from('lists').select('id,owner_id,name,icon,color,is_private,created_at,photo_at').order('created_at'),
     supabase.from('list_members').select('list_id,user_id').order('created_at'),
     supabase.from('items').select('*').or(`bought.eq.false,bought_at.gt.${since}`).order('created_at', { ascending: false }),
@@ -93,14 +111,15 @@ export async function refresh() {
     supabase.from('regulars').select('list_id,title,qty,note').order('title'),
     supabase.from('list_orders').select('ids'),
     supabase.from('list_locks').select('list_id,salt,hash'),
+    supabase.from('coupons').select('id,list_id,added_by,created_at').order('created_at', { ascending: false }),
   ]);
   if (mine !== seq) return; // Une réponse plus récente existe.
-  if (l.error || m.error || i.error || p.error || a.error || w.error || v.error || g.error || o.error || k.error) return set({ offline: true });
+  if (l.error || m.error || i.error || p.error || a.error || w.error || v.error || g.error || o.error || k.error || c.error) return set({ offline: true });
   const [people, lists] = await Promise.all([withPhotos('profiles', p.data, server.people), withPhotos('lists', l.data, server.lists)]);
   if (mine !== seq) return;
   const stale = busy > 0 || writing > 0 || written !== before;
   server = { lists, members: m.data, items: i.data, people, account: a.data[0] ?? null, pending_invites: w.data, invites: v.data as Invite[], regulars: stale ? server.regulars : g.data,
-    order: server.order_dirty ? server.order : o.data[0]?.ids ?? [], order_dirty: server.order_dirty, locks: stale ? server.locks : k.data };
+    order: server.order_dirty ? server.order : o.data[0]?.ids ?? [], order_dirty: server.order_dirty, locks: stale ? server.locks : k.data, coupons: c.data };
   set({ offline: false, hasProfile: p.data.some((x) => x.id === state.me) });
   persist();
   await preview();
@@ -168,7 +187,7 @@ function connect() {
   if (connected) return; // Le client se reconnecte seul.
   connected = true;
   const c = supabase.channel('buyto');
-  for (const table of ['lists', 'list_members', 'items', 'invitations', 'regulars']) c.on('postgres_changes', { event: '*', schema: 'public', table }, soon);
+  for (const table of ['lists', 'list_members', 'items', 'invitations', 'regulars', 'coupons']) c.on('postgres_changes', { event: '*', schema: 'public', table }, soon);
   c.subscribe((s) => { live = s === 'SUBSCRIBED'; if (live) soon(); });
 }
 
@@ -302,6 +321,29 @@ export async function checkPassword(password: string): Promise<string | null> {
   return error ? authError(error) : null;
 }
 
+/** L'image d'un bon : gardée sur le téléphone pour la montrer en caisse, même sans réseau. */
+export async function loadCoupon(id: string): Promise<string | null> {
+  const kept = await AsyncStorage.getItem(COUPON + id).catch(() => null);
+  if (kept) return kept;
+  const { data } = await supabase.from('coupons').select('photo').eq('id', id);
+  const photo: string | null = data?.[0]?.photo ?? null;
+  if (photo) await keepCoupon(id, photo);
+  return photo;
+}
+export async function addCoupon(list_id: string, photo: string): Promise<string | null> {
+  const id = randomUUID();
+  const { error } = await supabase.from('coupons').insert({ id, list_id, photo });
+  if (error) return error.message === 'coupon_limit' ? 'Trente bons au maximum par rubrique. Retirez les anciens.' : NET;
+  await keepCoupon(id, photo);
+  await refresh(); return null;
+}
+export async function deleteCoupon(id: string): Promise<string | null> {
+  if ((await supabase.from('coupons').delete().eq('id', id)).error) return NET;
+  await AsyncStorage.removeItem(COUPON + id).catch(() => {});
+  server = { ...server, coupons: server.coupons.filter((x) => x.id !== id) };
+  set(); persist(); await refresh(); return null;
+}
+
 export async function changePassword(password: string): Promise<string | null> {
   const { error } = await supabase.auth.updateUser({ password });
   return error ? authError(error) : null;
@@ -313,6 +355,8 @@ async function leave() {
   connected = false; live = false; server = EMPTY; ops = []; seq++;
   state = { ...state, link: null };
   await AsyncStorage.removeItem(CACHE).catch(() => {});
+  const keys = await AsyncStorage.getAllKeys().catch(() => [] as readonly string[]);
+  await Promise.all(keys.filter((key) => key.startsWith(COUPON) || key === KEPT).map((key) => AsyncStorage.removeItem(key))).catch(() => {});
   set({ me: null, email: null, hasProfile: false, offline: false, notice: null });
 }
 export async function signOut(): Promise<string | null> {

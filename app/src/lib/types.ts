@@ -4,6 +4,7 @@ export type List = { id: string; owner_id: string; name: string; icon: string; c
 export type Invite = { list_id: string; list_name: string; inviter: string; photo: string | null };
 export type Pending = { list_id: string; user_id: string };
 export type Regular = { list_id: string; title: string; qty: string; note: string };
+export type Coupon = { id: string; list_id: string; added_by: string | null; created_at: string };
 export type Member = { list_id: string; user_id: string };
 export type Item = {
   id: string; list_id: string; title: string; qty: string; note: string; priority: boolean;

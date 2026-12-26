@@ -10,9 +10,11 @@ const LIMIT = 290000; // le serveur refuse au-delà de 300 000 caractères
 export type Picture = { uri: string; width: number; height: number };
 export type Square = { x: number; y: number; side: number };
 
-/** Ouvre les photos du téléphone ; rend une copie prête à cadrer, ou null si la personne annule. */
-export async function pickPhoto(): Promise<Picture | null> {
-  const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1, exif: false });
+/** Ouvre les photos du téléphone ou l'appareil photo ; rend une copie prête à l'emploi, ou null si la personne annule. */
+export async function pickPhoto(camera = false): Promise<Picture | null> {
+  if (camera && Platform.OS !== 'web' && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return null;
+  const open = camera ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
+  const r = await open({ mediaTypes: ['images'], quality: 1, exif: false });
   if (r.canceled) return null;
   let { uri } = r.assets[0];
   // Un logo à fond transparent deviendrait noir en JPEG : on le pose d'abord sur du blanc.
@@ -62,6 +64,19 @@ export async function cutPhoto(p: Picture, sq: Square, size = SIZE): Promise<str
     const out = await small.saveAsync({ format: SaveFormat.JPEG, compress, base64: true });
     data = `data:image/jpeg;base64,${out.base64}`;
     if (data.length <= LIMIT) break;
+  }
+  return data;
+}
+
+/** Un bon de réduction : gardé en entier et assez grand pour que le code-barres reste lisible. */
+export async function couponPhoto(p: Picture): Promise<string> {
+  let data = '';
+  for (const [side, compress] of [[1400, 0.8], [1400, 0.6], [1100, 0.6], [800, 0.5]]) {
+    const work = ImageManipulator.manipulate(p.uri);
+    if (Math.max(p.width, p.height) > side) work.resize(p.width > p.height ? { width: side } : { height: side });
+    const out = await (await work.renderAsync()).saveAsync({ format: SaveFormat.JPEG, compress, base64: true });
+    data = `data:image/jpeg;base64,${out.base64}`;
+    if (data.length <= 690000) break;
   }
   return data;
 }
